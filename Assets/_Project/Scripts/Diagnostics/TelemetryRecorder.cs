@@ -91,10 +91,15 @@ namespace AntiqueTradingSimulator.Diagnostics
             }
             catch (Exception e)
             {
-                Debug.LogWarning($"Telemetry: could not start — {e.GetType().Name}: {e.Message}. Recording disabled.");
+                Debug.LogError($"Telemetry: could not start — {e.GetType().Name}: {e.Message}\n{e.StackTrace}\n" +
+                               "Recording is disabled for this session.");
                 Instance = null;
                 _ready = false;
                 enabled = false;
+
+                // Close whatever was opened. Without this the folder keeps a set of half-written
+                // files, each cut off mid-row at a buffer boundary, with no row saying why.
+                try { Run?.Dispose(); } catch { /* nothing further to do */ }
             }
         }
 
@@ -143,9 +148,11 @@ namespace AntiqueTradingSimulator.Diagnostics
             WorldLog = new WorldRecorder(this);
             WeeklyLog = new WeeklyRecorder(this);
 
-            Dimensions.WriteRun();
-            Dimensions.WriteDefinitions();
-            Dimensions.WriteRestorationOptions();
+            // Each of these through Run.Safe: a fault lands in fact_recorder_error and costs one
+            // table, instead of propagating to Start() and disabling recording for the whole run.
+            Run.Safe(T.DimRunName, "DimRun", () => Dimensions.WriteRun());
+            Run.Safe(T.DimAntiqueDefinitionName, "DimDefinitions", () => Dimensions.WriteDefinitions());
+            Run.Safe(T.DimRestorationOptionName, "DimRestorationOptions", () => Dimensions.WriteRestorationOptions());
 
             Subscribe();
 
@@ -157,13 +164,13 @@ namespace AntiqueTradingSimulator.Diagnostics
             // facade must never hand game code a partly constructed recorder.
             Instance = this;
 
-            WriteSessionRow("Started", _startReason);
+            Run.Safe(T.FactSessionName, "SessionStart", () => WriteSessionRow("Started", _startReason));
 
             // Baseline, so the first diffs have something to diff against.
-            Traders.Reseed();
-            MarketLog.Reseed();
-            ContractLog.Reseed();
-            WorldLog.Reseed();
+            Run.Safe(T.FactOwnershipName, "TraderReseed", () => Traders.Reseed());
+            Run.Safe(T.FactTypeStateName, "MarketReseed", () => MarketLog.Reseed());
+            Run.Safe(T.FactContractStateName, "ContractReseed", () => ContractLog.Reseed());
+            Run.Safe(T.FactDependencyInfluenceName, "WorldReseed", () => WorldLog.Reseed());
             RunWeeklyPasses(1);
 
             Debug.Log(
@@ -173,7 +180,7 @@ namespace AntiqueTradingSimulator.Diagnostics
                 $"  week     : {Clock.CurrentWeek} of {Clock.CampaignLength}\n" +
                 $"  traders  : {(Npcs != null ? Npcs.NPCs.Count : 0)} NPCs" +
                 (Player != null ? " plus the player" : " and no player") + "\n" +
-                $"  tables   : {(TelemetryBootstrap.DefineActive ? "34" : "31 — ATS_DIAGNOSTICS is not defined")}");
+                $"  tables   : {(TelemetryBootstrap.DefineActive ? T.TableCount.ToString() : (T.TableCount - 3) + " — ATS_DIAGNOSTICS is not defined")}");
         }
 
         /// <summary>
@@ -182,14 +189,19 @@ namespace AntiqueTradingSimulator.Diagnostics
         /// </summary>
         private void EndSession(string reason)
         {
-            if (!_ready || Run == null || Run.Closed) return;
+            if (Run == null || Run.Closed) return;
 
+            // Deliberately not gated on _ready. The files are buffered, so an open run that never
+            // became ready still holds every row its event hooks wrote — up to the last 1 KB per
+            // table — and returning here threw all of it away. Whatever state the session reached,
+            // if the run is open it gets flushed and closed.
+            bool wasReady = _ready;
             _ready = false;
             if (Instance == this) Instance = null;
 
             try
             {
-                WriteSessionRow("Ended", reason);
+                if (wasReady) WriteSessionRow("Ended", reason);
             }
             catch (Exception e)
             {
@@ -298,8 +310,16 @@ namespace AntiqueTradingSimulator.Diagnostics
             Run.Safe(T.FactIntegrityName, "Integrity", () => WeeklyLog.Integrity());
             Run.Safe(T.FactEconomyWeekName, "EconomyWeek", () => WeeklyLog.EconomyWeek());
 
-            Run.FlushAll();
-            Heartbeat();
+            // In a finally: the flush is the only thing standing between a week's rows and a
+            // buffer that dies with the process.
+            try
+            {
+                Heartbeat();
+            }
+            finally
+            {
+                Run.FlushAll();
+            }
         }
 
         /// <summary>
@@ -325,11 +345,31 @@ namespace AntiqueTradingSimulator.Diagnostics
             if (undo != null) _unsubscribe.Add(undo);
         }
 
+        /// <summary>
+        /// Attaches one publisher's hooks. A throw here used to travel up through BeginSession and
+        /// disable the entire recorder, so a fault in the last publisher cost every table that the
+        /// weekly passes and the Telemetry facade write. Now one publisher going missing costs
+        /// only its own rows, and says so.
+        /// </summary>
+        private void Wire(string what, Action body)
+        {
+            try
+            {
+                body();
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"Telemetry: could not subscribe to {what} — {e.GetType().Name}: " +
+                                 $"{e.Message}. Recording continues; that publisher's rows will be missing.");
+            }
+        }
+
         private void Subscribe()
         {
             var market = Market;
-            if (market != null)
+            Wire("the market", () =>
             {
+                if (market == null) return;
                 Action<Antique> added = MarketLog.ListingAdded;
                 Action<Antique> removed = MarketLog.ListingRemoved;
                 Action<Antique, TraderInventory, float, float> ownerSold = MarketLog.OwnerListingSold;
@@ -350,10 +390,11 @@ namespace AntiqueTradingSimulator.Diagnostics
                     market.OnPressureApplied -= pressure;
                     market.Feed.OnChanged -= feedChanged;
                 });
-            }
+            });
 
-            if (Board != null)
+            Wire("the contract board", () =>
             {
+                if (Board == null) return;
                 Action<Contract> created = ContractLog.ContractCreated;
                 Action<Contract, string> claimed = ContractLog.ContractClaimed;
                 Action<Contract> fulfilled = ContractLog.ContractFulfilled;
@@ -371,10 +412,11 @@ namespace AntiqueTradingSimulator.Diagnostics
                     Board.OnContractFulfilled -= fulfilled;
                     Board.OnContractExpired -= expired;
                 });
-            }
+            });
 
-            if (Restorations != null)
+            Wire("restorations", () =>
             {
+                if (Restorations == null) return;
                 Action<RestorationJob> started = WorldLog.RestorationStarted;
                 Action<RestorationRecord> completed = WorldLog.RestorationCompleted;
 
@@ -386,10 +428,11 @@ namespace AntiqueTradingSimulator.Diagnostics
                     Restorations.OnRestorationStarted -= started;
                     Restorations.OnRestorationCompleted -= completed;
                 });
-            }
+            });
 
-            if (Transport != null)
+            Wire("transport", () =>
             {
+                if (Transport == null) return;
                 Action<Shipment> dispatched = WorldLog.ShipmentDispatched;
                 Action<Shipment, Antique, float> delivered = WorldLog.ShipmentDelivered;
                 Action<ShippingZone, int> delayed = WorldLog.ShipmentsDelayed;
@@ -404,18 +447,20 @@ namespace AntiqueTradingSimulator.Diagnostics
                     Transport.OnShipmentDelivered -= delivered;
                     Transport.OnShipmentsDelayed -= delayed;
                 });
-            }
+            });
 
-            if (NewsBoard != null)
+            Wire("the news board", () =>
             {
+                if (NewsBoard == null) return;
                 Action<NewsItem> published = WorldLog.NewsPublished;
                 NewsBoard.OnNewsPublished += published;
                 OnDetach(() => NewsBoard.OnNewsPublished -= published);
-            }
+            });
 
             var mill = RumourMill.Current;
-            if (mill != null)
+            Wire("the rumour mill", () =>
             {
+                if (mill == null) return;
                 Action<RumourRecord> planted = WorldLog.RumourPlanted;
                 Action<RumourRecord> debunked = WorldLog.RumourDebunked;
 
@@ -427,10 +472,11 @@ namespace AntiqueTradingSimulator.Diagnostics
                     mill.OnRumourPlanted -= planted;
                     mill.OnRumourDebunked -= debunked;
                 });
-            }
+            });
 
-            if (AuctionHouse != null)
+            Wire("the auction house", () =>
             {
+                if (AuctionHouse == null) return;
                 Action<Auction> announced = WorldLog.AuctionAnnounced;
                 Action<Auction, AuctionLot> settled = WorldLog.LotSettled;
                 Action<Auction> finished = WorldLog.AuctionFinished;
@@ -448,10 +494,11 @@ namespace AntiqueTradingSimulator.Diagnostics
                     AuctionHouse.OnAuctionFinished -= finished;
                     AuctionHouse.OnLiveSessionStarted -= live;
                 });
-            }
+            });
 
-            if (WorldEvents != null)
+            Wire("world events", () =>
             {
+                if (WorldEvents == null) return;
                 Action<ActiveEvent> triggered = WorldLog.EventTriggered;
                 Action<ActiveEvent> ended = WorldLog.EventEnded;
                 Action<EventDefinition, int> scheduled = WorldLog.EventScheduled;
@@ -469,10 +516,11 @@ namespace AntiqueTradingSimulator.Diagnostics
                     WorldEvents.OnEventScheduled -= scheduled;
                     WorldEvents.OnEventFailed -= failed;
                 });
-            }
+            });
 
-            if (Npcs != null)
+            Wire("the NPC roster", () =>
             {
+                if (Npcs == null) return;
                 Action<NPCTrader> npcAdded = Traders.NpcAdded;
                 Action<NPCTrader> npcRemoved = Traders.NpcRemoved;
 
@@ -485,18 +533,22 @@ namespace AntiqueTradingSimulator.Diagnostics
                     Npcs.OnNPCRemoved -= npcRemoved;
                 });
 
-                foreach (var npc in Npcs.NPCs) Traders.NpcAdded(npc);
-            }
+                // Per NPC, not one try for the roster: a fault on the third NPC must not cost
+                // the fourth, fifth and sixth their dim_trader row and their ledger hooks.
+                foreach (var npc in Npcs.NPCs)
+                    Wire("NPC " + (npc != null ? npc.TraderName : "(null)"), () => Traders.NpcAdded(npc));
+            });
 
-            if (Player != null) Traders.AttachPlayer(Player);
+            Wire("the player", () => { if (Player != null) Traders.AttachPlayer(Player); });
 
             // The score screen is the end of the session, not a pause in it.
-            if (Campaign != null)
+            Wire("the campaign", () =>
             {
+                if (Campaign == null) return;
                 Action finishedCampaign = () => EndSession("CampaignFinished");
                 Campaign.OnCampaignFinished += finishedCampaign;
                 OnDetach(() => Campaign.OnCampaignFinished -= finishedCampaign);
-            }
+            });
         }
 
         /// <summary>

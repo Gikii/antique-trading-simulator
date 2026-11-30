@@ -116,7 +116,7 @@ namespace AntiqueTradingSimulator.Diagnostics
                 .N()                                   // profile_name
                 .F(player.Inventory != null ? player.Inventory.Cash : 0f)
                 .E(player.AccessLevel)
-                .N(52)                                 // the profile columns: the player has none
+                .N(60)                                 // the profile columns: the player has none
                 .End();
         }
 

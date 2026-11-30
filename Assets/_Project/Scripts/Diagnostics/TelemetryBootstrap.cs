@@ -41,8 +41,8 @@ namespace AntiqueTradingSimulator.Diagnostics
             bool on = ShouldRecord(out why);
 
             string tables = DefineActive
-                ? "all 34 tables"
-                : "31 of 34 tables (fact_npc_action, fact_browse_funnel and fact_news_reception " +
+                ? $"all {T.TableCount} tables"
+                : $"{T.TableCount - 3} of {T.TableCount} tables (fact_npc_action, fact_browse_funnel and fact_news_reception " +
                   "need ATS_DIAGNOSTICS, which strips their call sites when undefined)";
 
             if (on)
