@@ -62,7 +62,11 @@ namespace AntiqueTradingSimulator.Diagnostics
         {
             if (string.IsNullOrEmpty(item.TargetId)) return "None";
             if (npc != null && npc.Inventory != null && npc.Inventory.Owns(item.TargetId)) return "Antique";
-            return AntiqueDatabase.GetById(item.TargetId) != null ? "Definition" : "Contract";
+            if (AntiqueDatabase.Exists(item.TargetId)) return "Definition";
+
+            return item.Intent == Intent.ExitPosition || item.Reason != DisposalReason.None
+                ? "Antique"
+                : "Contract";
         }
     }
 }
