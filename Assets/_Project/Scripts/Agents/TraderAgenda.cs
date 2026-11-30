@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -96,11 +97,47 @@ namespace AntiqueTradingSimulator.Agents
         /// Puts obligations first, then the strongest conviction, then the target id, so two items
         /// of equal weight never swap order between runs.
         /// </summary>
+
+        /// <summary>Number of values in Intent, the length of the rank table.</summary>
+        private static readonly int IntentCount = Enum.GetValues(typeof(Intent)).Length;
+
+        /// <summary>Rank of each intent for this trader, indexed by its enum value. Lower goes first.</summary>
+        private readonly int[] _rankByIntent = BuildDefaultRanks();
+
+        private static int[] BuildDefaultRanks()
+        {
+            var ranks = new int[IntentCount];
+            for (int i = 0; i < ranks.Length; i++) ranks[i] = DefaultRankOf((Intent)i);
+            return ranks;
+        }
+
+        /// <summary>
+        /// Sets the order this trader works through its intents. Listed ones come first in the
+        /// order given, the rest keep their default order behind them. Empty restores the default.
+        /// </summary>
+        public void SetIntentOrder(IReadOnlyList<Intent> order)
+        {
+            for (int i = 0; i < _rankByIntent.Length; i++) _rankByIntent[i] = DefaultRankOf((Intent)i);
+            if (order == null || order.Count == 0) return;
+
+            // The listed intents take 0 upward, so every unlisted one is pushed behind all of them
+            // and keeps its default order among the rest.
+            for (int i = 0; i < _rankByIntent.Length; i++) _rankByIntent[i] += order.Count;
+
+            for (int i = 0; i < order.Count; i++)
+            {
+                int slot = (int)order[i];
+                if (slot < 0 || slot >= _rankByIntent.Length) continue;
+                if (_rankByIntent[slot] < order.Count) continue;
+                _rankByIntent[slot] = i;
+            }
+        }
+
         public void Sort()
         {
             _items.Sort((a, b) =>
             {
-                int byIntent = RankOf(a.Intent).CompareTo(RankOf(b.Intent));
+                int byIntent = _rankByIntent[(int)a.Intent].CompareTo(_rankByIntent[(int)b.Intent]);
                 if (byIntent != 0) return byIntent;
 
                 int byConviction = b.Conviction.CompareTo(a.Conviction);
@@ -141,7 +178,8 @@ namespace AntiqueTradingSimulator.Agents
             _items.RemoveAll(i => i.TargetId == targetId);
         }
 
-        private static int RankOf(Intent intent) => intent switch
+        /// <summary>The order used when a profile names none, and for intents it leaves out.</summary>
+        private static int DefaultRankOf(Intent intent) => intent switch
         {
             Intent.FillContract => 0,
             Intent.ExecutePlan => 1,

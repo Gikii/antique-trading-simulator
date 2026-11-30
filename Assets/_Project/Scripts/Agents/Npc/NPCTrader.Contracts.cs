@@ -555,6 +555,7 @@ namespace AntiqueTradingSimulator.Agents
 
             Inventory.CommitToContract(chosen.ContractId);
             Record.ContractAccepted();
+            Diagnostics.Telemetry.ContractAccepted(Id, chosen);
 
             // Exclusive contracts are recorded by ClaimContract above; open ones are never claimed.
             if (chosen.Type != ContractType.Exclusive)

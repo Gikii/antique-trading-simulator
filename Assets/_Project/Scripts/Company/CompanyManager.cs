@@ -334,11 +334,19 @@ namespace AntiqueTradingSimulator.Company
                 Record.RecordSale(entry.Amount);
         }
 
-        private void HandleContractAccepted(Contract contract) => Record.ContractAccepted();
+        private void HandleContractAccepted(Contract contract)
+        {
+            Record.ContractAccepted();
+            Diagnostics.Telemetry.ContractAccepted(Market.Antique.PlayerOwnerId, contract);
+        }
 
         private void HandleContractFulfilled(Contract contract) => Record.ContractFulfilled(contract, CurrentWeek);
 
-        private void HandleContractFailed(Contract contract) => Record.ContractFailed(contract, CurrentWeek);
+        private void HandleContractFailed(Contract contract)
+        {
+            Record.ContractFailed(contract, CurrentWeek);
+            Diagnostics.Telemetry.ContractFailed(Market.Antique.PlayerOwnerId, contract);
+        }
 
         private void HandleRecordChanged() => OnCompanyChanged?.Invoke();
 

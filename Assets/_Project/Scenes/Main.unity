@@ -45304,7 +45304,7 @@ MonoBehaviour:
   standardMaxTier: 90
   standardMinValueRank: 0
   standardMaxValueRank: 1
-  exclusiveContractChance: 0.35
+  exclusiveContractChance: 0.25
   exclusivePenaltyFraction: 0.5
   standardContractWeight: 3
   reputationClasses:
@@ -45368,7 +45368,7 @@ MonoBehaviour:
   transportManager: {fileID: 0}
   restorationManager: {fileID: 0}
   initialProfileIds:
-  - museum
+  - supplier
   - speculator
   - speculator
   - investor
@@ -139951,10 +139951,10 @@ MonoBehaviour:
   traderName: Trader
   economyManager: {fileID: 398503183}
   transportManager: {fileID: 0}
-  startingCash: 35
+  startingCash: 65
   accessLevel: 5
   contractManager: {fileID: 398503187}
-  warehouseSettings: {fileID: 0}
+  warehouseSettings: {fileID: 11400000, guid: 34ac6fc018b0d6e41a162ae5b0f7b559, type: 2}
   startingCapacityLevel: 0
 --- !u!4 &1223275183
 Transform:

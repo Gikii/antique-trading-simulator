@@ -20,5 +20,5 @@ MonoBehaviour:
   - 12
   - 15
   BaseWeeklyUpkeep: 0.15
-  UpkeepPerCapacityLevel: 0.35
+  UpkeepPerCapacityLevel: 0.1
   UpkeepPerUsedSlot: 0.05

@@ -229,7 +229,8 @@ namespace AntiqueTradingSimulator.Diagnostics
             "wealth_top_share,cash_created,cash_destroyed,net_cash_flow,cash_from_contracts," +
             "cash_from_collectors,cash_from_market_sales,cash_from_auction_sales,cash_to_anonymous_sellers," +
             "cash_to_transport,cash_to_commission,cash_to_warehouse_and_upkeep,cash_to_restoration," +
-            "cash_to_rumours,cash_to_penalties,cash_to_upgrades,internal_transfer_volume,price_index," +
+            "cash_to_rumours,cash_to_penalties,cash_to_upgrades,internal_transfer_volume," +
+            "internal_transfer_share,price_index," +
             "price_index_change,types_clamped_high,types_clamped_low,types_at_min_supply,mean_supply," +
             "mean_effective_demand,listings_total,listings_added,listings_sold,listings_expired," +
             "listing_expiry_rate,median_listing_price,total_listed_value,market_turnover,market_sales_count," +
@@ -264,8 +265,6 @@ namespace AntiqueTradingSimulator.Diagnostics
             "run_id,seq,week,tick,game_date,event,reason,session_index,timestamp_utc,campaign_length," +
             "campaign_finished,rows_written,real_seconds";
 
-        // One row per agenda item the weekly review built, with the reasoning behind it and
-        // whether a slot carried it out.
         public const string FactAgendaItemName = "fact_agenda_item";
         public const string FactAgendaItemHeader =
             "run_id,seq,week,game_date,trader_id,rank,intent,intent_rank,target_id,target_kind," +

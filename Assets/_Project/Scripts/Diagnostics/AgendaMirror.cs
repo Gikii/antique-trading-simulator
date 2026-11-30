@@ -5,8 +5,8 @@ using UnityEngine;
 namespace AntiqueTradingSimulator.Diagnostics
 {
     /// <summary>
-    /// Writes fact_agenda_item from each trader's agenda, on the week change: the slots are spent
-    /// by then and the next Review has not cleared it, so executed and skipped are both known.
+    /// Writes fact_agenda_item from each trader's spent agenda, the one Review set aside before
+    /// building the new week's, so executed and skipped carry what the slots actually did.
     /// </summary>
     public sealed class AgendaMirror
     {
@@ -27,7 +27,7 @@ namespace AntiqueTradingSimulator.Diagnostics
             foreach (string traderId in _host.Traders.TraderIds)
             {
                 var npc = _host.Traders.NpcOf(traderId);
-                var agenda = npc != null ? npc.Agenda : null;
+                var agenda = npc != null ? npc.SpentAgenda : null;
                 if (agenda == null) continue;
 
                 for (int rank = 0; rank < agenda.Count; rank++)

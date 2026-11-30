@@ -230,6 +230,8 @@ namespace AntiqueTradingSimulator.Diagnostics
             float toPenalties = -Ledger(LedgerCategory.Penalty);
             float toUpgrades = -Ledger(LedgerCategory.Upgrade);
 
+            // Everything entering the trader economy this week. internal_transfer_share divides the
+            // money that moved between traders by it, so a roster that trades with itself shows up.
             float created = fromContracts + fromAuctions + _fromCollectors + _fromMarketSales;
             float destroyed = _toAnonymous + toTransport + toCommission + toWarehouse
                               + toRestoration + toRumours + toPenalties + toUpgrades;
@@ -297,6 +299,7 @@ namespace AntiqueTradingSimulator.Diagnostics
                 .F(toPenalties)
                 .F(toUpgrades)
                 .F(_transferVolume)
+                .F(created > 0f ? _transferVolume / created : (float?)null)
                 .F(index)
                 .F(float.IsNaN(_lastPriceIndex) ? (float?)null : index - _lastPriceIndex)
                 .I(clampedHigh)

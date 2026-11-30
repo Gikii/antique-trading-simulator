@@ -179,7 +179,9 @@ namespace AntiqueTradingSimulator.Agents
             foreach (var npc in _npcs)
             {
                 bool took = contract.ClaimedByTraderId == npc.Id || npc.Inventory.IsCommittedToContract(contract.ContractId);
-                if (took) npc.Record.ContractFailed(contract, CurrentWeek);
+                if (!took) continue;
+                npc.Record.ContractFailed(contract, CurrentWeek);
+                Diagnostics.Telemetry.ContractFailed(npc.Id, contract);
             }
         }
 

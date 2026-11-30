@@ -43,6 +43,10 @@ namespace AntiqueTradingSimulator.Agents
         [Tooltip("The percentage of the NPC's action fullfilling a contract can take up while the contract is not yet judged urgent")]
         [Range(0f, 1f)] public float ContractSlotShare = 0.8f;
 
+        [Tooltip("Order the weekly agenda is worked through, most urgent first. Intents left out " +
+         "keep their default order behind these. Empty = the default order for all of them.")]
+        public List<Intent> IntentOrder = new List<Intent>();
+
         [Tooltip("The minimum return on a purchase to dedicate an action to it. This value is doubled when a contract is being fullfilled")]
         public float MinBargainScore = 0.08f;
 

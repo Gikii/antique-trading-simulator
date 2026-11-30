@@ -97,6 +97,34 @@ namespace AntiqueTradingSimulator.Diagnostics
             });
         }
 
+        /// <summary>
+        /// A trader took a contract on. Written where ContractsAccepted is raised, so the event
+        /// count and the cumulative counter agree.
+        /// </summary>
+        public void ContractAccepted(Contract contract, string traderId)
+        {
+            _run.Safe(T.FactContractStateName, "OnContractAccepted", () =>
+            {
+                if (contract == null) return;
+                _host.Dimensions.EnsureContract(contract, "WeeklyRoll");
+                Write(contract, traderId, "Accepted", "Event", 0f, 0f);
+            });
+        }
+
+        /// <summary>
+        /// A trader lost a contract it had taken on, by dropping it or by its deadline passing.
+        /// Written where ContractsFailed is raised, so the two agree.
+        /// </summary>
+        public void ContractFailed(Contract contract, string traderId)
+        {
+            _run.Safe(T.FactContractStateName, "OnContractFailed", () =>
+            {
+                if (contract == null) return;
+                _host.Dimensions.EnsureContract(contract, "WeeklyRoll");
+                Write(contract, traderId, "Failed", "Event", 0f, 0f);
+            });
+        }
+
         /// <summary>Called by TraderRecorder when CommittedContractIds gained or lost an entry.</summary>
         public void CommitmentChanged(string traderId, string contractId, string eventName)
         {

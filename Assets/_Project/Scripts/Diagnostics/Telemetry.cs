@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using AntiqueTradingSimulator.Agents;
+using AntiqueTradingSimulator.Contracts;
 using AntiqueTradingSimulator.News;
 
 namespace AntiqueTradingSimulator.Diagnostics
@@ -66,6 +67,38 @@ namespace AntiqueTradingSimulator.Diagnostics
             catch (Exception e)
             {
                 Fault(nameof(NpcActionEnd), e);
+            }
+        }
+
+        /// <summary>A trader took a contract on. Called where the accepted counter is raised.</summary>
+        [Conditional("ATS_DIAGNOSTICS")]
+        public static void ContractAccepted(string traderId, Contract contract)
+        {
+            try
+            {
+                var recorder = TelemetryRecorder.Instance;
+                if (recorder == null) return;
+                recorder.ContractLog.ContractAccepted(contract, traderId);
+            }
+            catch (Exception e)
+            {
+                Fault(nameof(ContractAccepted), e);
+            }
+        }
+
+        /// <summary>A trader lost a contract it had taken on. Called where the failed counter is raised.</summary>
+        [Conditional("ATS_DIAGNOSTICS")]
+        public static void ContractFailed(string traderId, Contract contract)
+        {
+            try
+            {
+                var recorder = TelemetryRecorder.Instance;
+                if (recorder == null) return;
+                recorder.ContractLog.ContractFailed(contract, traderId);
+            }
+            catch (Exception e)
+            {
+                Fault(nameof(ContractFailed), e);
             }
         }
 

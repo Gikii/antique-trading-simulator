@@ -118,11 +118,21 @@ namespace AntiqueTradingSimulator.Agents
         /// <summary>This week's intentions, built by Review and spent by the action slots.</summary>
         private readonly TraderAgenda _agenda = new();
 
-        /// <summary>
-        /// The week's intentions, for the diagnostics. Read on the week change, when the slots are
-        /// spent and the next Review has not yet cleared it.
-        /// </summary>
+        /// <summary>The intentions being spent right now. Cleared and rebuilt by Review each week.</summary>
         public IReadOnlyList<AgendaItem> Agenda => _agenda.Items;
+
+        /// <summary>Last week's agenda as the slots left it, kept for the diagnostics.</summary>
+        private readonly List<AgendaItem> _spentAgenda = new();
+
+        /// <summary>Holdings with a reason to sell, gathered each week before the exit cap is applied.</summary>
+        private readonly List<(float Weight, string HoldingId, string Name, Position Plan, DisposalReason Reason)>
+            _exitCandidates = new();
+
+        /// <summary>
+        /// Last week's intentions with their executed and skipped state, for the diagnostics.
+        /// Review copies the agenda here before clearing it, so a reader sees a spent week.
+        /// </summary>
+        public IReadOnlyList<AgendaItem> SpentAgenda => _spentAgenda;
 
         /// <summary>The position behind one held antique, or null. Read-only; for the diagnostics.</summary>
         public Position PositionFor(string antiqueId) => PlanFor(antiqueId);
@@ -763,6 +773,7 @@ namespace AntiqueTradingSimulator.Agents
             Inventory.ReleaseAllReservationsForContract(hopeless.ContractId);
             Inventory.ReleaseCommittedContract(hopeless.ContractId);
             Record.ContractFailed(hopeless, week);
+            Diagnostics.Telemetry.ContractFailed(Id, hopeless);
         }
 
         /// <summary>
@@ -815,7 +826,12 @@ namespace AntiqueTradingSimulator.Agents
         /// </summary>
         private void BuildAgenda(int week, NpcBehaviorProfile profile)
         {
+            // The outgoing agenda is kept before it goes, because the diagnostics read it after
+            // Review has already run.
+            _spentAgenda.Clear();
+            _spentAgenda.AddRange(_agenda.Items);
             _agenda.Clear();
+            _agenda.SetIntentOrder(profile.IntentOrder);
 
             if (HasUrgentContract(week, profile))
                 _agenda.Add(Intent.FillContract, null, _weekBudget, week, 100f, "a contract is running out of time");
@@ -859,6 +875,8 @@ namespace AntiqueTradingSimulator.Agents
         {
             if (profile.NeverSells || _economyManager.Market == null) return;
 
+            _exitCandidates.Clear();
+
             foreach (var pair in Inventory.Holdings)
             {
                 var holding = pair.Value;
@@ -878,6 +896,27 @@ namespace AntiqueTradingSimulator.Agents
 
                 _agenda.Add(Intent.ExitPosition, holding.Id, 0f, week, ExitWeightOf(reason),
                     $"{holding.Name}: {RationaleFor(reason, holding, plan, week)}", reason);
+            }
+
+            _exitCandidates.Sort((a, b) =>
+            {
+                int byWeight = b.Weight.CompareTo(a.Weight);
+                return byWeight != 0 ? byWeight : string.CompareOrdinal(a.HoldingId, b.HoldingId);
+            });
+
+            //int cap = profile.MaxExitItemsPerWeek > 0 ? profile.MaxExitItemsPerWeek : _exitCandidates.Count;
+            int cap = int.MaxValue;
+            int taken = Mathf.Min(cap, _exitCandidates.Count);
+
+            for (int i = 0; i < taken; i++)
+            {
+                var candidate = _exitCandidates[i];
+                var holding = Inventory.GetHolding(candidate.HoldingId);
+                if (holding == null) continue;
+
+                _agenda.Add(Intent.ExitPosition, candidate.HoldingId, 0f, week, candidate.Weight,
+                    $"{candidate.Name}: {RationaleFor(candidate.Reason, holding, candidate.Plan, week)}",
+                    candidate.Reason);
             }
         }
 

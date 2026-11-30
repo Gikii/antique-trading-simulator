@@ -33,7 +33,9 @@ namespace AntiqueTradingSimulator.Diagnostics
 
         // RestorationRecord carries no start week, so the job id of the Started row is kept here
         // and reused on completion. Without it the two rows of one job would not join.
-        private readonly Dictionary<string, int> _restorationStart = new Dictionary<string, int>();
+        /// <summary>Start week and fee of each open restoration job, keyed by antique id.</summary>
+        private readonly Dictionary<string, (int Week, float Cost)> _restorationStart =
+            new Dictionary<string, (int Week, float Cost)>();
         private readonly List<string> _scratch = new List<string>();
         private readonly List<Action> _detach = new List<Action>();
 
@@ -65,7 +67,7 @@ namespace AntiqueTradingSimulator.Diagnostics
             {
                 string traderId = job.Owner != null ? job.Owner.OwnerId : "";
                 var antique = job.Owner != null ? job.Owner.GetHolding(job.AntiqueId) : null;
-                _restorationStart[job.AntiqueId] = job.StartWeek;
+                _restorationStart[job.AntiqueId] = (job.StartWeek, job.Cost);
 
                 WriteRestoration("Started", job.AntiqueId, traderId, antique, job.OptionId, job.OptionName,
                     job.StartWeek, job.EndWeek, job.Cost, job.StartCondition, job.TargetCondition,
@@ -87,11 +89,13 @@ namespace AntiqueTradingSimulator.Diagnostics
                 float valueAfter = antique != null ? antique.CurrentPrice : 0f;
                 float valueBefore = valueAfter - record.ValueChange;
 
-                _restorationStart.TryGetValue(record.AntiqueId, out int startWeek);
+                // The fee is charged at the start, so it is carried over here. Written as 0 before,
+                // which left net_gain equal to the gross value change on every completed job.
+                _restorationStart.TryGetValue(record.AntiqueId, out var started);
                 _restorationStart.Remove(record.AntiqueId);
 
                 WriteRestoration("Completed", record.AntiqueId, record.OwnerId, antique, "",
-                    record.OptionName, startWeek, record.Week, 0f, record.StartCondition, 0f,
+                    record.OptionName, started.Week, record.Week, started.Cost, record.StartCondition, 0f,
                     null, null, record.ResultCondition, record.Outcome, valueBefore, valueAfter);
             });
         }
