@@ -20,6 +20,86 @@ namespace AntiqueTradingSimulator.Diagnostics
 
         public static float ContractRiskPremium => Policy.ContractRiskPremium;
 
+        public static float CoverageConfidence => Policy.CoverageConfidence;
+
+        public static float IncomeConfidence => Policy.IncomeConfidence;
+
+        /// <summary>NPCTrader.ContractSlotsAllowed, mirrored. Slots one trader may spend on a contract a week.</summary>
+        public static int ContractSlotsAllowed(Agents.NPCTrader npc, Agents.NpcBehaviorProfile profile, int ticksPerPeriod)
+        {
+            if (profile == null) return 1;
+
+            float scale = npc != null ? Mathf.Max(0f, npc.ActivityScale) : 1f;
+            int ticks = Mathf.Max(1, ticksPerPeriod);
+            int full = Mathf.Clamp(Mathf.RoundToInt(profile.ActionsPerPeriod * scale), 1, ticks);
+
+            return Mathf.Max(1, Mathf.CeilToInt(full * profile.ContractSlotShare));
+        }
+
+        /// <summary>NPCTrader.TargetWeeklyReturn, mirrored. The bar a contract must clear.</summary>
+        public static float TargetWeeklyReturn(Agents.NpcBehaviorProfile profile)
+        {
+            if (profile == null || profile.NeverSells) return 0f;
+
+            int holdWeeks = profile.PatientSellAfterWeeks > 0
+                ? profile.PatientSellAfterWeeks
+                : Mathf.Max(1, profile.MinHoldingWeeksBeforeSell);
+
+            return Mathf.Max(0f, profile.ProfitTargetMultiplier - 1f) / holdWeeks;
+        }
+
+        /// <summary>NPCTrader.PlannedCost, mirrored. Unmatched units cost what a unit costs today.</summary>
+        public static float PlannedCost(TelemetryRecorder host, Contract contract,
+            System.Collections.Generic.List<float> offers, int needed)
+        {
+            float cost = 0f;
+            int take = Mathf.Min(needed, offers.Count);
+            for (int i = 0; i < take; i++) cost += offers[i];
+
+            int unmatched = Mathf.Max(0, needed - take);
+            if (unmatched <= 0) return cost;
+
+            float unitCost;
+            if (take > 0) unitCost = cost / take;
+            else
+            {
+                var market = host != null ? host.Market : null;
+                float estimate = market != null ? contract.Requirement.ExpectedUnitCost(market) : 0f;
+                unitCost = estimate > 0f ? estimate : contract.RewardPerUnit;
+            }
+
+            return cost + unmatched * unitCost;
+        }
+
+        /// <summary>NPCTrader.RecentWeeklyIncome, mirrored. Reads the trail off a captured NPC state.</summary>
+        public static float RecentWeeklyIncome(Agents.NPCTraderState state)
+        {
+            var trail = state != null ? state.IncomeTrail : null;
+            if (trail == null || trail.Count == 0) return 0f;
+
+            float sum = 0f;
+            for (int i = 0; i < trail.Count; i++) sum += trail[i];
+
+            return Mathf.Max(0f, sum / trail.Count);
+        }
+
+        /// <summary>NPCTrader.ExpectedCoverage, mirrored. Falls back to the board when no manager is set.</summary>
+        public static float ExpectedCoverage(TelemetryRecorder host, Contract contract, int week, int foundNow)
+        {
+            var board = host != null ? host.Board : null;
+            if (board == null) return foundNow;
+
+            return Mathf.Max(foundNow, board.SupportableSupply(contract, week) * CoverageConfidence);
+        }
+
+        /// <summary>NPCTrader.FundingCapacity, mirrored. Income is the trader's recent weekly trading income.</summary>
+        public static float FundingCapacity(float cash, float contractReserve, float recentWeeklyIncome,
+            int weeksLeft, Agents.NpcBehaviorProfile profile)
+        {
+            float inHand = cash * ContractCashShareFor(profile) - contractReserve;
+            return inHand + recentWeeklyIncome * Mathf.Max(1, weeksLeft) * IncomeConfidence;
+        }
+
         /// <summary>NPCTrader.ContractCashShareFor, mirrored.</summary>
         public static float ContractCashShareFor(Agents.NpcBehaviorProfile profile)
         {

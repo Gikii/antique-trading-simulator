@@ -240,9 +240,22 @@ namespace AntiqueTradingSimulator.Agents
         private static float ContractValueCeiling(NpcBehaviorProfile profile) =>
             1f + Mathf.Clamp01(profile.RiskTolerance) * ContractRiskPremium;
 
-        /// <summary>A regular purchase may never eat into the cash a taken contract needs.</summary>
+        /// <summary>Cash a taken contract or plan needs, with the policy safety margin applied.</summary>
+        private float CommittedReserve() =>
+            (_contractReserve + _planReserve) * ReserveSafetyMargin;
+
+        /// <summary>Weeks of fixed costs a purchase must leave behind. Leaner the more risk tolerant the profile.</summary>
+        private static float SolvencyRunwayWeeks(NpcBehaviorProfile profile) =>
+            Mathf.Lerp(Policy.SolvencyRunwayMaxWeeks, Policy.SolvencyRunwayMinWeeks,
+                profile != null ? Mathf.Clamp01(profile.RiskTolerance) : 0f);
+
+        /// <summary>Fixed costs a purchase must leave behind, including the upkeep that purchase adds.</summary>
+        private float RunwayCost() =>
+            (WeeklyFixedCosts() + MarginalUpkeepPerItem()) * SolvencyRunwayWeeks(Profile);
+
+        /// <summary>A purchase may eat into neither committed cash nor the runway that keeps the trader solvent.</summary>
         private bool PassesCashFloor(float cost) =>
-            Core.Money.Covers(Inventory.Cash - (_contractReserve + _planReserve) * ReserveSafetyMargin, cost);
+            Core.Money.Covers(Inventory.Cash - CommittedReserve() - RunwayCost(), cost);
 
         /// <summary> Share of its cash this NPC may tie up in contract purchases at once. Scales with RiskTolerance. /// </summary>
         private float ContractCashShareFor(NpcBehaviorProfile profile) =>

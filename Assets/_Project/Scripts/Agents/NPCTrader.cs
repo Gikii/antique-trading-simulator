@@ -63,6 +63,8 @@ namespace AntiqueTradingSimulator.Agents
         private static float ExclusiveMinProfitShare => Policy.ExclusiveMinProfitShare;
         private static float ContractRiskPremium => Policy.ContractRiskPremium;
         private static float ReserveSafetyMargin => Policy.ReserveSafetyMargin;
+        private static float CoverageConfidence => Policy.CoverageConfidence;
+        private static float IncomeConfidence => Policy.IncomeConfidence;
 
         private const float ConditionEpsilon = 0.005f;
 
@@ -161,6 +163,10 @@ namespace AntiqueTradingSimulator.Agents
         private int _lastListingRevisionWeek = -1;
         private System.Random _rng;
 
+        // Trading income per week, newest last, used to project what a contract can be funded from.
+        private readonly List<float> _incomeTrail = new();
+        private float _incomeThisWeek;
+
         private readonly List<Contract> _contractScratch = new();
         private readonly List<Offer> _offerScratch = new();
         private readonly List<string> _planScratch = new();
@@ -196,6 +202,9 @@ namespace AntiqueTradingSimulator.Agents
             Inventory.Ledger.OnEntryAdded += entry =>
             {
                 if (entry.Category == LedgerCategory.Sale) Record.RecordSale(entry.Amount);
+
+                if (entry.Category == LedgerCategory.Sale || entry.Category == LedgerCategory.DistressSale)
+                    _incomeThisWeek += Mathf.Max(0f, entry.Amount);
             };
 
             if (_restorationManager != null)
@@ -303,6 +312,8 @@ namespace AntiqueTradingSimulator.Agents
             _mayPlantRumour = profile.RumourPlantChance > 0f && !profile.NeverSells &&
                               _rng.NextDouble() < profile.RumourPlantChance;
 
+            RollIncomeTrail();
+
             _contractReserve = CalculateContractReserve();
             _planReserve = CalculatePlanReserve();
             GrantWeekBudget(week, profile);
@@ -376,6 +387,28 @@ namespace AntiqueTradingSimulator.Agents
                     _restorationBudget = Mathf.Max(0f, _restorationBudget - amount);
                     break;
             }
+        }
+
+        /// <summary>Closes the week's trading income into the trail and drops anything past the window.</summary>
+        private void RollIncomeTrail()
+        {
+            int window = Mathf.Max(1, Policy.IncomeTrailWeeks);
+
+            _incomeTrail.Add(_incomeThisWeek);
+            _incomeThisWeek = 0f;
+
+            while (_incomeTrail.Count > window) _incomeTrail.RemoveAt(0);
+        }
+
+        /// <summary>Mean trading income per week over the trail. 0 until a full week has been seen.</summary>
+        private float RecentWeeklyIncome()
+        {
+            if (_incomeTrail.Count == 0) return 0f;
+
+            float sum = 0f;
+            for (int i = 0; i < _incomeTrail.Count; i++) sum += _incomeTrail[i];
+
+            return Mathf.Max(0f, sum / _incomeTrail.Count);
         }
 
         private void GrantWeekBudget(int week, NpcBehaviorProfile profile)
@@ -758,7 +791,7 @@ namespace AntiqueTradingSimulator.Agents
 
                 float worth = TraderValuation.Worth(holding, market, WorldView, profile, PricingHorizonWeeks);
                 float ask = TraderValuation.AskFor(holding, PlanFor(holding.Id), weeksListed, worth,
-                    Inventory, market, profile);
+                    Inventory, market, profile, CollectorSettings);
 
                 if (ask > 0f && ask < holding.AskingPrice - 0.01f &&
                     Inventory.RepriceListing(market, holding.Id, ask))
@@ -905,7 +938,10 @@ namespace AntiqueTradingSimulator.Agents
             // A believed rise is worth waiting for, unless patience has already run out.
             if (outlook.Conviction >= GoodNewsThreshold && !patient) return DisposalReason.None;
 
-            if (value >= plan.CostBasis * target) return DisposalReason.TargetReached;
+            // The fee comes out of the sale, so the target is measured on what would be left.
+            if (Inventory.Modifiers.ListingProceeds(value) >= plan.CostBasis * target)
+                return DisposalReason.TargetReached;
+
             if (patient) return DisposalReason.Patience;
 
             return DisposalReason.None;
@@ -1005,6 +1041,10 @@ namespace AntiqueTradingSimulator.Agents
             float needed = (_contractReserve + _planReserve) * ReserveSafetyMargin + WeeklyFixedCosts();
             return Mathf.Max(0f, Core.Money.RoundToShilling(needed - Inventory.Cash));
         }
+
+        /// <summary>The collector rules this trader prices against, or null when the economy is not set up.</summary>
+        private Market.CollectorDemandSettings CollectorSettings =>
+            _economyManager != null ? _economyManager.CollectorSettings : null;
 
         /// <summary>What the trader owes every week whatever it trades.</summary>
         private float WeeklyFixedCosts()
@@ -1141,17 +1181,23 @@ namespace AntiqueTradingSimulator.Agents
             float shortfall = CashShortfall();
             if (shortfall <= 0f) { item.SkippedReason = "no longer short"; return false; }
 
-            string victim = CheapestFreeHolding(out string victimName);
+            string victim = BestLiquidation(shortfall, out string victimName);
             if (victim == null) { item.SkippedReason = "nothing free to sell"; return false; }
 
+            float cashBefore = Inventory.Cash;
             if (!DisposeOf(victim, DisposalReason.CashNeed, week, profile)) return false;
 
-            Debug.Log($"{TraderName} sold {victimName} to the market, short {Core.Money.Format(shortfall)}.");
+            bool sold = Inventory.Cash > cashBefore;
+            Debug.Log(sold
+                ? $"{TraderName} sold {victimName} to the market, short {Core.Money.Format(shortfall)}."
+                : $"{TraderName} listed {victimName} to clear, short {Core.Money.Format(shortfall)}.");
 
-            // Still short: keep the intention alive for the next slot.
-            if (CashShortfall() > 0f) _agenda.Add(Intent.RaiseCash, null, 0f, week, 80f, "still short of committed costs");
+            if (sold && CashShortfall() > 0f)
+                _agenda.Add(Intent.RaiseCash, null, 0f, week, 80f, "still short of committed costs");
+
             return true;
         }
+
 
         /// <summary>Lists the cheapest free holding to get back under the warehouse ceiling.</summary>
         private bool FreeSpace(AgendaItem item, int week, NpcBehaviorProfile profile)

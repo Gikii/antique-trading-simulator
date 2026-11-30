@@ -892,6 +892,23 @@ namespace AntiqueTradingSimulator.Contracts
         public int ShortestFeasibleDuration =>
             Mathf.Max(minDurationWeeks, ExpressWeeks(Logistics.ShippingZone.Local) + 1);
 
+        /// <summary>
+        /// Qualifying supply a contract can still expect before its deadline, with the board's own
+        /// share applied, so a trader never reads supply more optimistically than the generator did.
+        /// </summary>
+        public float SupportableSupply(Contract contract, int currentWeek)
+        {
+            if (contract == null || economyManager == null) return 0f;
+
+            var market = economyManager.Market;
+            if (market == null) return 0f;
+
+            float expected = ContractFeasibility.ExpectedSupply(contract.Requirement, market, currentWeek,
+                contract.DeadlineWeek, economyManager.ExpectedNewListingsPerWeek, ExpressWeeks);
+
+            return expected * supplyShareForContract;
+        }
+
         public Contract GetById(string contractId)
         {
             _contractsById.TryGetValue(contractId, out var contract);

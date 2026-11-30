@@ -350,9 +350,12 @@ namespace AntiqueTradingSimulator.Agents
             int latestArrival = LatestUsefulArrivalWeek(contract);
 
             BuildOfferPlan(contract, week, profile, missing);
-            if (_offerScratch.Count < missing) return false;
+            if (_offerScratch.Count == 0) return false;
 
-            for (int k = 0; k < missing; k++)
+            // Only the units the board is offering can have their timing checked. Units expected
+            // later are already filtered on arrival time by ContractFeasibility.ExpectedSupply.
+            int matched = Mathf.Min(missing, _offerScratch.Count);
+            for (int k = 0; k < matched; k++)
             {
                 int buyWeek = week + k / perPeriod;
                 if (buyWeek + _offerScratch[k].DurationWeeks > latestArrival) return false;
@@ -397,7 +400,93 @@ namespace AntiqueTradingSimulator.Agents
         }
 
         /// <summary>
-        /// Takes the most profitable contract the NPC can actually finish.
+        /// Cost of filling the contract: the offers in hand, plus what a unit of this kind costs on
+        /// the market for the ones the board has not shown yet.
+        /// </summary>
+        private float PlannedCost(Contract contract, int missing)
+        {
+            float cost = 0f;
+            int take = Mathf.Min(missing, _offerScratch.Count);
+
+            for (int k = 0; k < take; k++) cost += _offerScratch[k].Cost;
+
+            int unmatched = Mathf.Max(0, missing - take);
+            if (unmatched <= 0) return cost;
+
+            // A unit still to appear is priced at what one costs today, not at what the contract
+            // pays for it. Pricing it at the reward left every multi-unit contract with no margin.
+            float unitCost = ExpectedUnitCost(contract, take);
+            return cost + unmatched * unitCost;
+        }
+
+        /// <summary>
+        /// What one more qualifying unit should cost: the mean of the offers in hand, falling back
+        /// to the requirement's own estimate when the board is showing none.
+        /// </summary>
+        private float ExpectedUnitCost(Contract contract, int matched)
+        {
+            if (matched > 0)
+            {
+                float sum = 0f;
+                for (int k = 0; k < matched; k++) sum += _offerScratch[k].Cost;
+                return sum / matched;
+            }
+
+            var market = _economyManager != null ? _economyManager.Market : null;
+            float estimate = market != null ? contract.Requirement.ExpectedUnitCost(market) : 0f;
+
+            return estimate > 0f ? estimate : contract.RewardPerUnit;
+        }
+
+        /// <summary>Cost of the units the trader could buy this week, which must come out of cash in hand.</summary>
+        private float FirstTrancheCost(NpcBehaviorProfile profile)
+        {
+            float cost = 0f;
+            int take = Mathf.Min(Mathf.Max(1, ContractSlotsAllowed(profile)), _offerScratch.Count);
+
+            for (int k = 0; k < take; k++) cost += _offerScratch[k].Cost;
+
+            return cost;
+        }
+
+        /// <summary>
+        /// Qualifying supply expected before the deadline, discounted again so a trader is never
+        /// more optimistic than the board that created the contract.
+        /// </summary>
+        private float ExpectedCoverage(Contract contract, int week)
+        {
+            if (_contractManager == null) return _offerScratch.Count;
+
+            float supportable = _contractManager.SupportableSupply(contract, week) * CoverageConfidence;
+
+            // What is already on the board is known, not forecast, so it never reads lower than that.
+            return Mathf.Max(_offerScratch.Count, supportable);
+        }
+
+        /// <summary>
+        /// Cash the trader can commit across the whole sourcing window: its share of cash in hand,
+        /// plus a discounted share of the trading income the remaining weeks should bring in.
+        /// </summary>
+        private float FundingCapacity(Contract contract, int week, NpcBehaviorProfile profile)
+        {
+            int weeksLeft = Mathf.Max(1, LatestUsefulArrivalWeek(contract) - week);
+            float inHand = Inventory.Cash * ContractCashShareFor(profile) - _contractReserve;
+            float projected = RecentWeeklyIncome() * weeksLeft * IncomeConfidence;
+
+            return inHand + projected;
+        }
+
+        /// <summary>Profit per unit of capital per week, so a contract ranks against other uses of cash.</summary>
+        private float ContractWeeklyReturn(Contract contract, float purchaseCost, int week)
+        {
+            float weeks = Mathf.Max(1, contract.DeadlineWeek - week);
+            float capital = Mathf.Max(0.01f, purchaseCost);
+
+            return (contract.TotalReward - purchaseCost) / capital / weeks;
+        }
+
+        /// <summary>
+        /// Takes the contract with the best return per week the NPC can actually finish.
         /// </summary>
         private bool ConsiderNewContract(int week, NpcBehaviorProfile profile)
         {
@@ -415,6 +504,7 @@ namespace AntiqueTradingSimulator.Agents
             if (cashLimit <= 0f) return false;
 
             Contract chosen = null;
+            float bestReturn = 0f;
             float bestProfit = 0f;
 
             foreach (var contract in candidates)
@@ -423,11 +513,17 @@ namespace AntiqueTradingSimulator.Agents
                 if (missing <= 0) continue;
 
                 BuildOfferPlan(contract, week, profile, missing);
-                if (_offerScratch.Count < missing) continue;
+                if (_offerScratch.Count == 0) continue;
 
-                float purchaseCost = 0f;
-                for (int k = 0; k < _offerScratch.Count; k++) purchaseCost += _offerScratch[k].Cost;
-                if (purchaseCost > cashLimit) continue;
+                // Supply is judged over the weeks that remain, not over this week's board alone.
+                if (ExpectedCoverage(contract, week) < missing) continue;
+
+                float purchaseCost = PlannedCost(contract, missing);
+                if (purchaseCost <= 0f) continue;
+
+                // The first week's buying comes out of cash in hand; the rest may lean on the window.
+                if (FirstTrancheCost(profile) > cashLimit) continue;
+                if (purchaseCost > FundingCapacity(contract, week, profile)) continue;
 
                 if (!IsStillReachable(contract, missing, week, profile)) continue;
 
@@ -438,9 +534,16 @@ namespace AntiqueTradingSimulator.Agents
                 float profit = contract.TotalReward - purchaseCost;
                 if (profit <= minProfit) continue;
 
+                // The weekly return is the bar a contract has to clear against other uses of cash.
+                // It is not the sort key: capital sits in its denominator, so sorting on it would
+                // always pick the smallest contract on the board.
+                float weeklyReturn = ContractWeeklyReturn(contract, purchaseCost, week);
+                if (weeklyReturn < TargetWeeklyReturn(profile)) continue;
+
                 if (chosen == null || profit > bestProfit)
                 {
                     chosen = contract;
+                    bestReturn = weeklyReturn;
                     bestProfit = profit;
                 }
             }
@@ -460,7 +563,7 @@ namespace AntiqueTradingSimulator.Agents
             _contractReserve = CalculateContractReserve();
             _weekBudget = Mathf.Min(_weekBudget, Mathf.Max(0f, Inventory.Cash - _contractReserve));
 
-            Debug.Log($"{TraderName} picked up {chosen.Type} contract {chosen.ContractId} — needs {chosen.Requirement.Quantity}, due week {chosen.DeadlineWeek}, expected profit {bestProfit:F0}.");
+            Debug.Log($"{TraderName} picked up {chosen.Type} contract {chosen.ContractId} — needs {chosen.Requirement.Quantity}, due week {chosen.DeadlineWeek}, expected profit {bestProfit:F0} ({bestReturn:P1} a week).");
             return true;
         }
 

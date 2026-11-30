@@ -67,7 +67,8 @@ namespace AntiqueTradingSimulator.Agents
 
             float worth = TraderValuation.Worth(antique, market, WorldView, profile, PricingHorizonWeeks);
             int weeksListed = ClearingNow(reason) ? Mathf.Max(1, profile.PatientSellAfterWeeks) : 0;
-            float ask = TraderValuation.AskFor(antique, plan, weeksListed, worth, Inventory, market, profile);
+            float ask = TraderValuation.AskFor(antique, plan, weeksListed, worth, Inventory, market, profile,
+                CollectorSettings);
             if (ask <= 0f) return false;
 
             if (antique.IsListedForSale)
@@ -80,13 +81,29 @@ namespace AntiqueTradingSimulator.Agents
             return true;
         }
 
+        /// <summary>True while cash covers the weekly fixed costs for this many weeks without a sale.</summary>
+        private bool CanSurviveWithoutSelling(int weeks) =>
+            Inventory.Cash >= WeeklyFixedCosts() * Mathf.Max(0, weeks);
+
         /// <summary>
-        /// The only reasons to take the market's price: cash is needed now, the rumour's deadline
-        /// is real, or a listing priced to clear has sat past the trader's patience with it.
+        /// The only reasons to take the market's price: the rumour's deadline is real, a stop has
+        /// run out of patience, or cash is short and waiting for a buyer would not be survivable.
         /// </summary>
         private bool MustSellNow(DisposalReason reason, Position plan, int week, NpcBehaviorProfile profile)
         {
-            if (reason == DisposalReason.CashNeed || reason == DisposalReason.RumourDump) return true;
+            if (reason == DisposalReason.RumourDump) return true;
+
+            if (reason == DisposalReason.CashNeed)
+            {
+                // A contract deadline cannot wait, and nor can a trader that would go insolvent waiting.
+                if (HasUrgentContract(week, profile)) return true;
+
+                int cashWait = Mathf.Max(1, profile.PanicSellAfterWeeks);
+                if (!CanSurviveWithoutSelling(cashWait)) return true;
+
+                if (plan.DistressSince < 0) { plan.DistressSince = week; return false; }
+                return week - plan.DistressSince >= cashWait;
+            }
 
             if (reason != DisposalReason.StopLoss) return false;
 
@@ -96,13 +113,70 @@ namespace AntiqueTradingSimulator.Agents
 
         /// <summary>Reasons that want the piece gone soon, so it opens at the reservation price.</summary>
         private static bool ClearingNow(DisposalReason reason) =>
+            reason == DisposalReason.CashNeed ||
             reason == DisposalReason.StopLoss ||
             reason == DisposalReason.BadNews ||
             reason == DisposalReason.ThesisInvalidated ||
             reason == DisposalReason.FadeApproaching ||
             reason == DisposalReason.Capacity;
 
-        /// <summary>The cheapest holding that is free to sell, for raising cash or clearing space.</summary>
+        /// <summary>True when this holding may be sold off without breaking a contract or a plan.</summary>
+        private bool IsFreeToLiquidate(Antique holding)
+        {
+            if (holding == null) return false;
+            if (holding.IsReservedForContract || holding.IsInTransit || holding.IsInRestoration) return false;
+
+            var plan = PlanFor(holding.Id);
+            return plan == null || plan.Purpose != PlanPurpose.Contract;
+        }
+
+        /// <summary>
+        /// The free holding that raises a shortfall at the least loss against cost basis, preferring
+        /// one that covers it alone so a single sale ends the shortfall instead of a cascade.
+        /// </summary>
+        private string BestLiquidation(float shortfall, out string name)
+        {
+            string best = null;
+            name = null;
+            float bestScore = 0f;
+
+            // A piece already listed under a cash clock is the one to finish, not a second one.
+            foreach (var pair in Inventory.Holdings)
+            {
+                var holding = pair.Value;
+                if (!IsFreeToLiquidate(holding) || !holding.IsListedForSale) continue;
+
+                var open = PlanFor(holding.Id);
+                if (open == null || open.DistressSince < 0) continue;
+
+                name = holding.Name;
+                return holding.Id;
+            }
+
+            foreach (var pair in Inventory.Holdings)
+            {
+                var holding = pair.Value;
+                if (!IsFreeToLiquidate(holding)) continue;
+
+                float proceeds = Market.Market.InstantSaleProceeds(holding.CurrentPrice);
+                if (proceeds <= 0f) continue;
+
+                // Loss per unit of cash raised, plus a penalty for not covering the shortfall alone.
+                float loss = Mathf.Max(0f, holding.PurchasePrice - proceeds);
+                float score = loss / proceeds + (proceeds < shortfall ? 1f : 0f);
+
+                if (best != null && score >= bestScore) continue;
+
+                best = holding.Id;
+                name = holding.Name;
+                bestScore = score;
+            }
+
+            return best;
+        }
+
+
+        /// <summary>The cheapest holding that is free to sell, for clearing space.</summary>
         private string CheapestFreeHolding(out string name)
         {
             string cheapest = null;

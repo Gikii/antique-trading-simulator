@@ -43,7 +43,9 @@ namespace AntiqueTradingSimulator.Agents
                 WeekBudget = _weekBudget,
                 ContractReserve = _contractReserve,
                 PlanReserve = _planReserve,
-                ContractSlotsUsed = _contractSlotsUsed
+                ContractSlotsUsed = _contractSlotsUsed,
+                IncomeTrail = new List<float>(_incomeTrail),
+                IncomeThisWeek = _incomeThisWeek
             };
 
             foreach (var pair in _plans)
@@ -171,6 +173,10 @@ namespace AntiqueTradingSimulator.Agents
             // which leaves _planWeek at -1 and makes the next tick plan the period from scratch.
             _planWeek = state.PlanWeek > 0 ? state.PlanWeek : -1;
             _weekBudget = state.WeekBudget;
+
+            _incomeTrail.Clear();
+            if (state.IncomeTrail != null) _incomeTrail.AddRange(state.IncomeTrail);
+            _incomeThisWeek = state.IncomeThisWeek;
             _budgetWeek = state.BudgetWeek > 0 ? state.BudgetWeek : _planWeek;
             _contractReserve = state.ContractReserve;
             _planReserve = state.PlanReserve;

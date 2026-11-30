@@ -22,6 +22,19 @@ namespace AntiqueTradingSimulator.Diagnostics
 
         private static float ReserveSafetyMargin => Policy.ReserveSafetyMargin;
 
+        /// <summary>NPCTrader.SolvencyRunwayWeeks, mirrored.</summary>
+        private static float SolvencyRunwayWeeks(NpcBehaviorProfile profile) =>
+            Mathf.Lerp(Policy.SolvencyRunwayMaxWeeks, Policy.SolvencyRunwayMinWeeks,
+                profile != null ? Mathf.Clamp01(profile.RiskTolerance) : 0f);
+
+        /// <summary>NPCTrader.RunwayCost, mirrored. Carry is the upkeep one more item adds.</summary>
+        private static float RunwayCost(TraderInventory inventory, NpcBehaviorProfile profile, float carry)
+        {
+            var warehouse = inventory != null ? inventory.Warehouse : null;
+            float fixedCosts = warehouse != null ? warehouse.CalculateWeeklyUpkeep(inventory.UsedSlots) : 0f;
+            return (fixedCosts + carry) * SolvencyRunwayWeeks(profile);
+        }
+
         private struct Funnel
         {
             public bool Valid;
@@ -120,12 +133,13 @@ namespace AntiqueTradingSimulator.Diagnostics
             funnel.HoldWeeks = HoldWeeks(profile);
 
             float reserves = state != null ? state.ContractReserve + state.PlanReserve : 0f;
-            funnel.Headroom = inventory.Cash - reserves * ReserveSafetyMargin;
 
             float bar = profile.MinBargainScore * (funnel.Committed ? CommittedBargainPenalty : 1f);
             funnel.Threshold = bar / Mathf.Max(1, funnel.HoldWeeks);
             funnel.RestorationBar = TargetWeeklyReturn(profile) * profile.RestorationHurdle;
             funnel.Carry = TraderValuation.CarryPerWeek(inventory);
+            funnel.Headroom = inventory.Cash - reserves * ReserveSafetyMargin
+                              - RunwayCost(inventory, profile, funnel.Carry);
 
             float bestAsIs = funnel.Threshold;
             float bestRestore = funnel.Threshold;

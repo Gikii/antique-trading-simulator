@@ -38,6 +38,10 @@ namespace AntiqueTradingSimulator.Agents
 
         public int ContractSlotsUsed;
 
+        public List<float> IncomeTrail = new List<float>();
+
+        public float IncomeThisWeek;
+
         public int RumourExitWeek;
         public int RumourClaimWeek;
         public int RumourDumpWeek;

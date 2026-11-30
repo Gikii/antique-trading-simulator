@@ -154,13 +154,19 @@ namespace AntiqueTradingSimulator.Agents
         /// reservation price over its patience, then answers the rest of the board.
         /// </summary>
         public static float AskFor(Antique antique, Position position, int weeksListed, float worth,
-            TraderInventory inventory, Market.Market market, NpcBehaviorProfile profile)
+            TraderInventory inventory, Market.Market market, NpcBehaviorProfile profile,
+            Market.CollectorDemandSettings collectors = null)
         {
             if (antique == null || profile == null || worth <= 0f) return 0f;
 
             float floor = worth * ReservationMultiplierFor(inventory, profile);
-            float opening = Mathf.Max(worth * Mathf.Max(1f, profile.ListingMarkup),
-                                      position != null ? position.CostBasis * profile.ProfitTargetMultiplier : 0f);
+
+            // The profit target is what the trader wants in hand, so the ask has to carry the fee.
+            float targetPrice = position != null
+                ? GrossFor(inventory, position.CostBasis * profile.ProfitTargetMultiplier)
+                : 0f;
+
+            float opening = Mathf.Max(worth * Mathf.Max(1f, profile.ListingMarkup), targetPrice);
 
             // A position bought on a view opens at the price that view says it should reach, which
             // is also what prices a planted rumour's stock at what the believers will pay.
@@ -173,7 +179,45 @@ namespace AntiqueTradingSimulator.Agents
             float ask = Mathf.Lerp(opening, floor, patience);
 
             ask = AnswerTheBoard(ask, floor, antique, market, profile);
-            return Core.Money.RoundToShilling(Mathf.Max(floor, ask));
+            ask = Mathf.Max(floor, ask);
+
+            // The ceiling comes last, and only the true break-even outranks it. The walk-down floor
+            // above is measured against worth, which can sit well above what the piece is worth
+            // today, so applying the ceiling before it would leave the ask above the cut-off anyway.
+            ask = Mathf.Min(ask, CollectorCeiling(antique, collectors));
+
+            return Core.Money.RoundToShilling(Mathf.Max(BreakEvenAsk(antique, inventory), ask));
+        }
+
+        /// <summary>
+        /// The ask below which listing nets less than selling to the market outright. Measured on
+        /// the price the instant sale actually pays, which is the antique's value, not the owner's.
+        /// </summary>
+        public static float BreakEvenAsk(Antique antique, TraderInventory inventory)
+        {
+            if (antique == null || antique.CurrentPrice <= 0f) return 0f;
+
+            float feeRate = inventory != null ? Mathf.Clamp01(inventory.Modifiers.ListingFeeRate) : 0f;
+            float spread = Mathf.Clamp01(Market.Market.InstantSaleSpread);
+            if (feeRate >= 1f) return antique.CurrentPrice;
+
+            return antique.CurrentPrice * (1f - spread) / (1f - feeRate);
+        }
+
+        /// <summary>A sum grossed up for the seller's listing fee. Unchanged when there is no inventory.</summary>
+        private static float GrossFor(TraderInventory inventory, float netWanted) =>
+            inventory != null ? inventory.Modifiers.GrossForProceeds(netWanted) : Mathf.Max(0f, netWanted);
+
+        /// <summary>
+        /// Highest ask a collector will still consider, a shade under CollectorDemand.MaxPriceRatio.
+        /// Above that ratio their weekly chance is exactly zero and only another trader can buy it.
+        /// </summary>
+        public static float CollectorCeiling(Antique antique, Market.CollectorDemandSettings collectors)
+        {
+            if (antique == null || collectors == null || antique.CurrentPrice <= 0f) return float.MaxValue;
+
+            return antique.CurrentPrice * Mathf.Max(1f, collectors.MaxPriceRatio)
+                   * Mathf.Clamp01(TraderPolicy.Default.AskCeilingShare);
         }
 
         /// <summary>
