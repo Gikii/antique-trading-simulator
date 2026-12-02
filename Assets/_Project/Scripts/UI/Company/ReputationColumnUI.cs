@@ -8,17 +8,15 @@ using UnityEngine.UI;
 namespace AntiqueTradingSimulator.UI
 {
     /// <summary>
-    /// Everything Company → Reputation shows for one measure (reputation or credibility):
-    /// value card with trend and 30-day chart, tier ladder with current/next level and
-    /// unlocks, and the list of recent changes. The referenced objects may live in
-    /// different rows of the page — this component only fills them.
+    /// Everything Company → Reputation shows: value card with trend and 30-week chart,
+    /// tier ladder with current/next level and unlocks, and the list of recent changes.
+    /// The referenced objects may live in different rows of the page — this component
+    /// only fills them.
     /// </summary>
     public class ReputationColumnUI : MonoBehaviour
     {
         private const int TrendWeeks = 7;
         private const int ChartWeeks = 30;
-
-        [SerializeField] private ReputationKind kind;
 
         [Header("Value card")]
         [Tooltip("Optional. Picture of this measure, from UIIllustrations.")]
@@ -44,11 +42,7 @@ namespace AntiqueTradingSimulator.UI
         private readonly List<float> _chartValues = new List<float>();
         private readonly List<ReputationChange> _changes = new List<ReputationChange>();
 
-        public ReputationKind Kind => kind;
         public ReputationChangeListUI ChangeList => changeList;
-
-        private ScoreCriterion Criterion =>
-            kind == ReputationKind.Reputation ? ScoreCriterion.Reputation : ScoreCriterion.Credibility;
 
         private bool _chartConfigured;
 
@@ -58,9 +52,7 @@ namespace AntiqueTradingSimulator.UI
             if (_chartConfigured || chart == null) return;
             _chartConfigured = true;
 
-            chart.LabelFormatter = FormatValue;
-            if (kind == ReputationKind.Credibility)
-                chart.SetFixedRange(0f, 1f);
+            chart.LabelFormatter = UIFormat.Number;
         }
 
         public void Refresh(CompanyManager company, bool expanded)
@@ -69,7 +61,7 @@ namespace AntiqueTradingSimulator.UI
             ConfigureChart();
 
             var reputation = company.Reputation;
-            float value = reputation.Value(kind);
+            float value = reputation.Reputation;
 
             RefreshValueCard(company, value);
             RefreshLevel(company, value);
@@ -79,9 +71,8 @@ namespace AntiqueTradingSimulator.UI
                 _changes.Clear();
                 var history = reputation.History;
                 for (int i = history.Count - 1; i >= 0; i--)
-                    if (history[i].Kind == kind)
-                        _changes.Add(history[i]);
-                changeList.Set(kind, _changes, expanded);
+                    _changes.Add(history[i]);
+                changeList.Set(_changes, expanded);
             }
         }
 
@@ -90,13 +81,13 @@ namespace AntiqueTradingSimulator.UI
         private void RefreshValueCard(CompanyManager company, float value)
         {
             var illustrations = UIIllustrations.Load();
-            if (illustrations != null) UIIllustrations.Show(illustration, illustrations.For(kind));
+            if (illustrations != null) UIIllustrations.Show(illustration, illustrations.Reputation);
 
-            if (valueText != null) valueText.text = FormatValue(value);
+            if (valueText != null) valueText.text = UIFormat.Number(value);
 
-            float change = company.Change(Criterion, TrendWeeks);
+            float change = company.Change(ScoreCriterion.Reputation, TrendWeeks);
             if (changeText != null)
-                changeText.text = UIFormat.ColorBySign($"{UIFormat.TrendArrow(change)} {FormatDelta(change)}", change) +
+                changeText.text = UIFormat.ColorBySign($"{UIFormat.TrendArrow(change)} {UIFormat.SignedNumber(change)}", change) +
                                   " " + UIFormat.Colorize($"({UIFormat.Weeks(TrendWeeks)})", UIFormat.MutedColor);
 
             if (chart == null) return;
@@ -106,7 +97,7 @@ namespace AntiqueTradingSimulator.UI
             int thisWeek = company.CurrentWeek;
             foreach (var snapshot in company.History)
                 if (snapshot.Week > thisWeek - ChartWeeks && snapshot.Week < thisWeek)
-                    _chartValues.Add(snapshot.Value(Criterion));
+                    _chartValues.Add(snapshot.Reputation);
             _chartValues.Add(value);
 
             chart.SetValues(_chartValues);
@@ -119,33 +110,32 @@ namespace AntiqueTradingSimulator.UI
         private void RefreshLevel(CompanyManager company, float value)
         {
             var reputation = company.Reputation;
-            var tiers = reputation.Tiers(kind);
-            int currentIndex = reputation.TierIndex(kind);
+            var tiers = reputation.Tiers;
+            int currentIndex = reputation.TierIndex;
             if (tierBar != null)
-                tierBar.Set(tiers, value, i => RangeLabel(tiers, i), i => TierColor(i, tiers.Count));
+                tierBar.Set(tiers, value, i => RangeLabel(tiers, i), _ => UIFormat.AccentColor);
 
-            var current = reputation.CurrentTier(kind);
-            var next = reputation.NextTier(kind);
+            var current = reputation.CurrentTier;
+            var next = reputation.NextTier;
 
             if (currentTierText != null) currentTierText.text = current?.Name ?? "";
             var icons = UIIcons.Load();
-            if (icons != null) UIIcons.Show(tierIcon, icons.ForTier(kind, currentIndex, tiers.Count));
+            if (icons != null) UIIcons.Show(tierIcon, icons.ForTier(currentIndex, tiers.Count));
             if (currentDescriptionText != null) currentDescriptionText.text = current?.Description ?? "";
 
-            string measure = kind == ReputationKind.Reputation ? "Reputation" : "Credibility";
             if (next == null)
             {
                 SetText(nextHeaderText, "Highest level reached");
-                SetText(nextProgressText, $"{measure}: {FormatValue(value)}");
-                SetText(nextUnlocksText, current != null ? Bullets(company.UnlocksFor(kind, currentIndex), UIFormat.PositiveColor) : "");
+                SetText(nextProgressText, $"Reputation: {UIFormat.Number(value)}");
+                SetText(nextUnlocksText, current != null ? Bullets(company.UnlocksFor(currentIndex), UIFormat.PositiveColor) : "");
             }
             else
             {
                 SetText(nextHeaderText, $"Next level: {UIFormat.Colorize(next.Name, UIFormat.AccentColor)}");
                 SetText(nextProgressText,
-                    $"{measure}: {FormatValue(value)} / {FormatValue(next.MinValue)}  " +
-                    UIFormat.Colorize($"({FormatValue(next.MinValue - value)} to go)", UIFormat.MutedColor));
-                SetText(nextUnlocksText, Bullets(company.UnlocksFor(kind, currentIndex + 1), Color.white));
+                    $"Reputation: {UIFormat.Number(value)} / {UIFormat.Number(next.MinValue)}  " +
+                    UIFormat.Colorize($"({UIFormat.Number(next.MinValue - value)} to go)", UIFormat.MutedColor));
+                SetText(nextUnlocksText, Bullets(company.UnlocksFor(currentIndex + 1), Color.white));
             }
         }
 
@@ -167,36 +157,17 @@ namespace AntiqueTradingSimulator.UI
             return string.Join("\n", lines);
         }
 
-        private string RangeLabel(IReadOnlyList<ReputationTier> tiers, int i)
+        private static string RangeLabel(IReadOnlyList<ReputationTier> tiers, int i)
         {
             float min = tiers[i].MinValue;
             if (i == tiers.Count - 1)
-                return kind == ReputationKind.Reputation ? $"{UIFormat.Number(min)}+" : $"{FormatValue(min)} - 100%";
+                return $"{UIFormat.Number(min)}+";
 
             float nextMin = tiers[i + 1].MinValue;
-            return kind == ReputationKind.Reputation
-                ? $"{UIFormat.Number(min)} - {UIFormat.Number(nextMin - 1)}"
-                : $"{FormatValue(min)} - {FormatValue(nextMin - 0.01f)}";
+            return $"{UIFormat.Number(min)} - {UIFormat.Number(nextMin - 1)}";
         }
 
-        private Color TierColor(int index, int count)
-        {
-            if (kind == ReputationKind.Reputation || count <= 1) return UIFormat.AccentColor;
-
-            // Credibility: red → orange → green, like the mockup.
-            float t = index / (float)(count - 1);
-            return t < 0.5f
-                ? Color.Lerp(UIFormat.NegativeColor, UIFormat.AccentColor, t * 2f)
-                : Color.Lerp(UIFormat.AccentColor, UIFormat.PositiveColor, (t - 0.5f) * 2f);
-        }
-
-        // ------------------------------------------------------------------ formatting
-
-        private string FormatValue(float value) =>
-            kind == ReputationKind.Reputation ? UIFormat.Number(value) : UIFormat.Percent(value);
-
-        private string FormatDelta(float delta) =>
-            kind == ReputationKind.Reputation ? UIFormat.SignedNumber(delta) : UIFormat.SignedPercent(delta);
+        // ------------------------------------------------------------------ helpers
 
         private static void SetText(TMP_Text text, string value)
         {

@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace AntiqueTradingSimulator.UI
 {
-    /// <summary>One line of a reputation/credibility history: date, change, marker and reason.</summary>
+    /// <summary>One line of the reputation history: date, change, marker and reason.</summary>
     public class ReputationChangeRowUI : MonoBehaviour
     {
         [SerializeField] private TMP_Text dateText;

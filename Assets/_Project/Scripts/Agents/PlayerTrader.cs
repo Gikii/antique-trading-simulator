@@ -58,7 +58,7 @@ namespace AntiqueTradingSimulator.Agents
         }
 
         // Contract lifecycle from the player's point of view — CompanyManager turns these
-        // into statistics, reputation and credibility.
+        // into statistics and reputation.
         public event Action<Contract> OnContractAccepted;
         public event Action<Contract> OnContractFulfilled;
         public event Action<Contract> OnContractFailed;

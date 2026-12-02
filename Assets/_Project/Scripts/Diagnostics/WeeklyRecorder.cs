@@ -154,7 +154,7 @@ namespace AntiqueTradingSimulator.Diagnostics
                 }
 
                 var reputation = record != null ? record.Reputation : null;
-                var tier = reputation != null ? reputation.CurrentTier(Company.ReputationKind.Reputation) : null;
+                var tier = reputation != null ? reputation.CurrentTier : null;
 
                 _run.StampWeek(table)
                     .E(season)

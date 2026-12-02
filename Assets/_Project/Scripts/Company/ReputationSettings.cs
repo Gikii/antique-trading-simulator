@@ -5,7 +5,7 @@ using UnityEngine;
 namespace AntiqueTradingSimulator.Company
 {
     /// <summary>
-    /// One step on the reputation or credibility ladder. Reputation tiers double as the
+    /// One step on the reputation ladder. Reputation tiers double as the
     /// company's title ("Local Shop", "Recognised Dealer", ...). Reputation gives access,
     /// it never changes prices. What a tier unlocks is listed by ReputationUnlocks: contract
     /// classes and upgrade levels automatically, then the hand-written Unlocks below.
@@ -15,7 +15,7 @@ namespace AntiqueTradingSimulator.Company
     {
         public string Name;
 
-        [Tooltip("Lowest value of this tier. Reputation: points. Credibility: 0..1.")]
+        [Tooltip("Lowest reputation (points) of this tier.")]
         public float MinValue;
 
         [TextArea(2, 4)]
@@ -37,16 +37,14 @@ namespace AntiqueTradingSimulator.Company
     }
 
     /// <summary>
-    /// Tunable numbers for company reputation (prestige, how well-known the firm is) and
-    /// credibility (reliability, 0..1). If none is assigned to CompanyManager, an in-memory
-    /// default is used.
+    /// Tunable numbers for company reputation (prestige, how well-known the firm is).
+    /// If none is assigned to CompanyManager, an in-memory default is used.
     /// </summary>
     [CreateAssetMenu(fileName = "ReputationSettings", menuName = "AntiqueTradingSimulator/Company/Reputation Settings")]
     public class ReputationSettings : ScriptableObject
     {
         [Header("Starting values")]
         [Min(0)] public int StartingReputation = 100;
-        [Range(0f, 1f)] public float StartingCredibility = 0.5f;
 
         [Header("Reputation tiers (ascending, first must start at 0)")]
         public List<ReputationTier> ReputationTiers = new List<ReputationTier>
@@ -67,34 +65,16 @@ namespace AntiqueTradingSimulator.Company
                 "Invitations to private sales"),
         };
 
-        [Header("Credibility tiers (ascending, 0..1, first must start at 0)")]
-        public List<ReputationTier> CredibilityTiers = new List<ReputationTier>
-        {
-            new ReputationTier("Unreliable", 0f,
-                "Partners doubt your word and avoid long-term deals."),
-            new ReputationTier("Questionable", 0.25f,
-                "Some partners hesitate to work with you."),
-            new ReputationTier("Reliable", 0.5f,
-                "You are seen as a dependable partner.",
-                "Better contract terms", "Partners share more information"),
-            new ReputationTier("Trusted", 0.75f,
-                "Collectors and dealers are willing to work with you and share valuable opportunities.",
-                "Best contracts and commissions", "Access to exclusive information", "Invitations to private sales"),
-        };
-
         [Header("Contracts")]
         public int ContractFulfilledReputation = 15;
         [Tooltip("Extra reputation per £ of contract reward (0.3 = +3 per £10).")]
         [Min(0f)] public float ReputationPerContractReward = 0.3f;
         public int ExclusiveContractBonusReputation = 10;
-        public float ContractFulfilledCredibility = 0.03f;
-        public float ExclusiveContractBonusCredibility = 0.02f;
         [Tooltip("Reputation lost for a contract that runs out unfulfilled, before the part scaled by its reward.")]
         public int ContractFailedReputation = -15;
         [Tooltip("Extra reputation lost per £ of a failed contract's reward (0.3 = −3 per £10): failing a big " +
                  "contract hurts more, just as fulfilling it helps more.")]
         [Min(0f)] public float ReputationLostPerContractReward = 0.3f;
-        public float ContractFailedCredibility = -0.08f;
 
         /// <summary>Reputation a trader gains for fulfilling this contract (TraderRecord applies it; the UI shows it).</summary>
         public int ReputationGainFor(Contracts.Contract contract)
@@ -105,11 +85,6 @@ namespace AntiqueTradingSimulator.Company
                    + Mathf.RoundToInt(contract.TotalReward * ReputationPerContractReward)
                    + (contract.Type == Contracts.ContractType.Exclusive ? ExclusiveContractBonusReputation : 0);
         }
-
-        /// <summary>Credibility a trader gains for fulfilling this contract (exclusive ones count for more).</summary>
-        public float CredibilityGainFor(Contracts.Contract contract) =>
-            ContractFulfilledCredibility +
-            (contract != null && contract.Type == Contracts.ContractType.Exclusive ? ExclusiveContractBonusCredibility : 0f);
 
         /// <summary>Reputation change (negative) for failing this contract — scaled by its reward like the gain.</summary>
         public int ReputationLossFor(Contracts.Contract contract)
@@ -125,7 +100,7 @@ namespace AntiqueTradingSimulator.Company
         [Min(0f)] public float ReputationPerSaleValue = 0.6f;
 
         [Header("History")]
-        [Tooltip("How many reputation/credibility changes are kept for the history lists.")]
+        [Tooltip("How many reputation changes are kept for the history list.")]
         [Min(10)] public int MaxHistoryEntries = 200;
     }
 }

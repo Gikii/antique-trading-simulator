@@ -23,48 +23,45 @@ namespace AntiqueTradingSimulator.Company
     }
 
     /// <summary>
-    /// Builds what a reputation or credibility tier gives access to, from the data the game
+    /// Builds what a reputation tier gives access to, from the data the game
     /// actually enforces — contract classes (ContractManager), restoration workshops
     /// (RestorationSettings) and upgrade-level reputation requirements (CompanyUpgradeSettings) — followed by the tier's hand-written Unlocks,
     /// which describe systems that don't exist yet. Reputation gives access; it never changes prices.
     /// </summary>
     public static class ReputationUnlocks
     {
-        public static List<ReputationUnlock> For(ReputationKind kind, int tierIndex, ReputationSettings settings,
+        public static List<ReputationUnlock> For(int tierIndex, ReputationSettings settings,
             CompanyUpgrades upgrades, IReadOnlyList<ContractClassDefinition> contractClasses,
             IReadOnlyList<RestorationOption> restorationOptions = null)
         {
             var result = new List<ReputationUnlock>();
             if (settings == null) return result;
 
-            var tiers = kind == ReputationKind.Reputation ? settings.ReputationTiers : settings.CredibilityTiers;
+            var tiers = settings.ReputationTiers;
             if (tiers == null || tierIndex < 0 || tierIndex >= tiers.Count) return result;
 
             var tier = tiers[tierIndex];
 
-            if (kind == ReputationKind.Reputation)
-            {
-                float from = tier.MinValue;
-                float to = tierIndex + 1 < tiers.Count ? tiers[tierIndex + 1].MinValue : float.MaxValue;
-                bool InTier(int required) => required > 0 && required >= from && required < to;
+            float from = tier.MinValue;
+            float to = tierIndex + 1 < tiers.Count ? tiers[tierIndex + 1].MinValue : float.MaxValue;
+            bool InTier(int required) => required > 0 && required >= from && required < to;
 
-                if (tierIndex == 0)
-                    result.Add(new ReputationUnlock("Standard contracts from local clients", true));
+            if (tierIndex == 0)
+                result.Add(new ReputationUnlock("Standard contracts from local clients", true));
 
-                if (contractClasses != null)
-                    foreach (var c in contractClasses)
-                        if (c != null && InTier(c.RequiredReputation))
-                            result.Add(new ReputationUnlock(ContractClassLine(c), true));
+            if (contractClasses != null)
+                foreach (var c in contractClasses)
+                    if (c != null && InTier(c.RequiredReputation))
+                        result.Add(new ReputationUnlock(ContractClassLine(c), true));
 
-                if (restorationOptions != null)
-                    foreach (var option in restorationOptions)
-                        if (option != null && InTier(option.RequiredReputation))
-                            result.Add(new ReputationUnlock(RestorationLine(option), true));
+            if (restorationOptions != null)
+                foreach (var option in restorationOptions)
+                    if (option != null && InTier(option.RequiredReputation))
+                        result.Add(new ReputationUnlock(RestorationLine(option), true));
 
-                string upgradeLine = UpgradeLevelsLine(upgrades, InTier);
-                if (upgradeLine.Length > 0)
-                    result.Add(new ReputationUnlock(upgradeLine, true));
-            }
+            string upgradeLine = UpgradeLevelsLine(upgrades, InTier);
+            if (upgradeLine.Length > 0)
+                result.Add(new ReputationUnlock(upgradeLine, true));
 
             if (tier.Unlocks != null)
                 foreach (var text in tier.Unlocks)

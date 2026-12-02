@@ -14,21 +14,19 @@ namespace AntiqueTradingSimulator.Company
         public readonly float Wealth;
         public readonly float CollectionValue;
         public readonly int Reputation;
-        public readonly float Credibility;   // 0..1
         public readonly float MarketShare;   // 0..1
         public readonly int ContractsFulfilled;
 
 
         [JsonConstructor]
         public CompanySnapshot(int week, float cash, float wealth, float collectionValue, int reputation,
-            float credibility, float marketShare, int contractsFulfilled)
+            float marketShare, int contractsFulfilled)
         {
             Week = week;
             Cash = cash;
             Wealth = wealth;
             CollectionValue = collectionValue;
             Reputation = reputation;
-            Credibility = credibility;
             MarketShare = marketShare;
             ContractsFulfilled = contractsFulfilled;
         }
@@ -39,7 +37,6 @@ namespace AntiqueTradingSimulator.Company
             ScoreCriterion.CollectionValue => CollectionValue,
             ScoreCriterion.ContractsFulfilled => ContractsFulfilled,
             ScoreCriterion.Reputation => Reputation,
-            ScoreCriterion.Credibility => Credibility,
             ScoreCriterion.MarketShare => MarketShare,
             _ => 0f
         };

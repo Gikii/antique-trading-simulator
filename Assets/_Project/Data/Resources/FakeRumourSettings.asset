@@ -57,8 +57,7 @@ MonoBehaviour:
   TraceSpend: 0.15
   TracePerRecent: 0.1
   RecentWindowWeeks: 10
-  TracedCredibilityLoss: 0.1
-  TracedReputationLoss: 3
+  TracedReputationLoss: 40
   MaxActiveNpcRumours: 1
   NpcCooldownWeeks: 8
   NpcMinHoldings: 2

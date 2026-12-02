@@ -6,7 +6,7 @@ using UnityEngine;
 namespace AntiqueTradingSimulator.UI
 {
     /// <summary>
-    /// The ladder of reputation or credibility tiers as equal segments: passed tiers full,
+    /// The ladder of reputation tiers as equal segments: passed tiers full,
     /// the current one filled up to the value, higher ones empty. Segments are cloned from
     /// an inactive TierSegmentUI template.
     /// </summary>

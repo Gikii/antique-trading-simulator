@@ -8,7 +8,7 @@ namespace AntiqueTradingSimulator.Company
 {
     /// <summary>
     /// A trader's standing over the campaign — the player's company and every NPC keep one, by
-    /// the same rules: reputation and credibility (market sales and contracts move them), the
+    /// the same rules: reputation (market sales and contracts move it), the
     /// contract counts, and one snapshot per day for charts and the final ranking.
     /// Plain C#: the owner feeds it sales, contract results and days.
     /// </summary>
@@ -45,7 +45,7 @@ namespace AntiqueTradingSimulator.Company
 
         public int MaxHistoryWeeks { get; set; }
 
-        /// <summary>Reputation, credibility or a contract count changed.</summary>
+        /// <summary>Reputation or a contract count changed.</summary>
         public event Action Changed;
 
         // ---------------------------------------------------------------- sales
@@ -92,10 +92,8 @@ namespace AntiqueTradingSimulator.Company
             bool exclusive = contract.Type == ContractType.Exclusive;
 
             int reputation = s.ReputationGainFor(contract);
-            float credibility = s.CredibilityGainFor(contract);
 
             Reputation.AddReputation(reputation, exclusive ? $"Exclusive contract fulfilled ({contract.Requirement})" : $"Contract fulfilled ({contract.Requirement})", week);
-            Reputation.AddCredibility(credibility, $"Contract delivered on time ({contract.Requirement})", week);
         }
 
         public void ContractFailed(Contract contract, int week)
@@ -104,8 +102,12 @@ namespace AntiqueTradingSimulator.Company
 
             var s = Settings;
             string what = contract != null ? $" ({contract.Requirement})" : "";
-            if (s.ReputationLossFor(contract) is var reputation && reputation != 0) Reputation.AddReputation(reputation, "Failed to deliver contract" + what, week);
-            Reputation.AddCredibility(s.ContractFailedCredibility, "Contract deadline missed" + what, week);
+            int reputation = s.ReputationLossFor(contract);
+            if (reputation != 0)
+                Reputation.AddReputation(reputation, "Failed to deliver contract" + what, week);
+
+            // The failed count changed even when the contract cost no reputation.
+            Changed?.Invoke();
         }
 
         // ---------------------------------------------------------------- snapshots
@@ -118,7 +120,6 @@ namespace AntiqueTradingSimulator.Company
                 inventory?.Wealth ?? 0f,
                 inventory?.TotalHoldingsValue ?? 0f,
                 Reputation.Reputation,
-                Reputation.Credibility,
                 marketShare,
                 ContractsFulfilled);
 

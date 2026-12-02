@@ -33,7 +33,6 @@ namespace AntiqueTradingSimulator.UI
         public Sprite Wealth;
         public Sprite CollectionValue;
         public Sprite Reputation;
-        public Sprite Credibility;
         public Sprite MarketShare;
         public Sprite ContractsFulfilled;
         public Sprite Calendar;
@@ -75,7 +74,6 @@ namespace AntiqueTradingSimulator.UI
 
         [Header("Level badges (lowest level first)")]
         public Sprite[] ReputationBadges = new Sprite[0];
-        public Sprite[] CredibilityBadges = new Sprite[0];
 
         private static UIIcons _cached;
 
@@ -101,13 +99,13 @@ namespace AntiqueTradingSimulator.UI
         };
 
         /// <summary>
-        /// Badge for level <paramref name="index"/> of <paramref name="count"/> levels. The level ladders
-        /// and the badge sets can have different lengths, so the lowest level always gets the first
+        /// Badge for reputation level <paramref name="index"/> of <paramref name="count"/> levels. The level
+        /// ladder and the badge set can have different lengths, so the lowest level always gets the first
         /// badge, the highest the last, and the ones in between are spread evenly.
         /// </summary>
-        public Sprite ForTier(ReputationKind kind, int index, int count)
+        public Sprite ForTier(int index, int count)
         {
-            var badges = kind == ReputationKind.Reputation ? ReputationBadges : CredibilityBadges;
+            var badges = ReputationBadges;
             if (badges == null || badges.Length == 0)
                 return null;
             if (count <= 1)

@@ -694,27 +694,26 @@ namespace AntiqueTradingSimulator.Diagnostics
                 var reputation = view.Record != null ? view.Record.Reputation : null;
                 if (reputation == null) return;
 
-                float after = reputation.Value(change.Kind);
-                float before = after - change.Delta;
-                int tierAfter = reputation.TierIndex(change.Kind);
-                int tierBefore = reputation.TierIndexFor(change.Kind, before);
-                var tier = reputation.CurrentTier(change.Kind);
+                int after = reputation.Reputation;
+                int before = after - change.Delta;
+                int tierAfter = reputation.TierIndex;
+                int tierBefore = reputation.TierIndexFor(before);
+                var tier = reputation.CurrentTier;
 
                 var table = _run.Table(T.FactReputationChangeName, T.FactReputationChangeHeader);
                 _run.Stamp(table)
                     .S(view.Id)
-                    .E(change.Kind)
-                    .F(change.Delta)
+                    .I(change.Delta)
                     .S(change.Reason)
-                    .F(before)
-                    .F(after)
+                    .I(before)
+                    .I(after)
                     .I(tierBefore)
                     .I(tierAfter)
                     .S(tier != null ? tier.Name : "")
                     .B(tierAfter != tierBefore)
-                    .F(reputation.ProgressToNextTier(change.Kind))
-                    .I(UnlockedContractClasses(Mathf.RoundToInt(after)))
-                    .I(UnlockedWorkshops(Mathf.RoundToInt(after)))
+                    .F(reputation.ProgressToNextTier)
+                    .I(UnlockedContractClasses(after))
+                    .I(UnlockedWorkshops(after))
                     .N()                                            // source_event_seq, by seq adjacency
                     .End();
             });

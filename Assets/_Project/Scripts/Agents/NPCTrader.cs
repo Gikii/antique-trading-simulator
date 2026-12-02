@@ -185,7 +185,7 @@ namespace AntiqueTradingSimulator.Agents
         public IReadOnlyCollection<string> CommittedContractIds => Inventory.CommittedContractIds;
 
         /// <summary>
-        /// Reputation, credibility, contract counts and daily history — kept by the same rules as
+        /// Reputation, contract counts and daily history — kept by the same rules as
         /// the player's company. Reputation decides which contracts this NPC may take.
         /// </summary>
         public TraderRecord Record { get; }

@@ -50,13 +50,13 @@ namespace AntiqueTradingSimulator.Company
     }
 
     /// <summary>
-    /// The player's company: reputation and credibility, upgrades, contract statistics,
+    /// The player's company: reputation, upgrades, contract statistics,
     /// a daily history of key numbers, market share, the competition ranking and the
     /// Congress readiness score. Lives next to PlayerTrader (added automatically if
     /// missing) and is what the Company view and the HUD read.
     ///
     /// Reputation sources wired today: contracts (fulfilled/failed) and market sales.
-    /// Other systems can call AddReputation/AddCredibility as they come.
+    /// Other systems can call AddReputation as they come.
     /// </summary>
     [DisallowMultipleComponent]
     public class CompanyManager : MonoBehaviour
@@ -260,17 +260,15 @@ namespace AntiqueTradingSimulator.Company
 
         public void AddReputation(int delta, string reason) => Reputation.AddReputation(delta, reason, CurrentWeek);
 
-        public void AddCredibility(float delta, string reason) => Reputation.AddCredibility(delta, reason, CurrentWeek);
-
         /// <summary>
-        /// What a reputation or credibility tier gives access to, generated from the contract
+        /// What a reputation tier gives access to, generated from the contract
         /// classes, restoration workshops and upgrade requirements the game enforces, plus
         /// not-yet-implemented extras.
         /// </summary>
-        public List<ReputationUnlock> UnlocksFor(ReputationKind kind, int tierIndex)
+        public List<ReputationUnlock> UnlocksFor(int tierIndex)
         {
             if (_contractManager == null || _restorationManager == null) ResolveReferences();
-            return ReputationUnlocks.For(kind, tierIndex, Reputation.Settings, Upgrades,
+            return ReputationUnlocks.For(tierIndex, Reputation.Settings, Upgrades,
                 _contractManager != null ? _contractManager.ReputationClasses : null,
                 _restorationManager != null ? _restorationManager.Options : null);
         }
@@ -278,9 +276,9 @@ namespace AntiqueTradingSimulator.Company
         /// <summary>Name of the reputation tier a given number of points falls in ("Known Dealer").</summary>
         public string TierNameFor(int reputation)
         {
-            var tiers = Reputation.Tiers(ReputationKind.Reputation);
+            var tiers = Reputation.Tiers;
             if (tiers.Count == 0) return "";
-            return tiers[Reputation.TierIndexFor(ReputationKind.Reputation, reputation)].Name;
+            return tiers[Reputation.TierIndexFor(reputation)].Name;
         }
 
         // ---------------------------------------------------------------- upgrades API

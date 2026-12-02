@@ -30,7 +30,6 @@ namespace AntiqueTradingSimulator.UI
 
         [Header("Company → Reputation")]
         public Sprite Reputation;
-        public Sprite Credibility;
 
         [Header("Company → Development")]
         [Tooltip("Wide banner in the upgrade details panel, per upgrade (the cards keep their UIIcons icon). " +
@@ -71,9 +70,6 @@ namespace AntiqueTradingSimulator.UI
             int picture = Mathf.RoundToInt(index * (CompanyTiers.Length - 1f) / (count - 1f));
             return CompanyTiers[Mathf.Clamp(picture, 0, CompanyTiers.Length - 1)];
         }
-
-        public Sprite For(ReputationKind kind) =>
-            kind == ReputationKind.Reputation ? Reputation : Credibility;
 
         public Sprite ForUpgradeBanner(CompanyUpgradeType type)
         {

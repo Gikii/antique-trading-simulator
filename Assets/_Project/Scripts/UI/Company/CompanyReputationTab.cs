@@ -5,9 +5,9 @@ using UnityEngine;
 namespace AntiqueTradingSimulator.UI
 {
     /// <summary>
-    /// Company → Reputation: reputation and credibility side by side (value with trend and
-    /// chart, tier ladder, recent changes). "Show all" on either list switches the page into
-    /// history mode — the upper rows hide and both lists show their full, paged history.
+    /// Company → Reputation: value with trend and chart, tier ladder and recent changes.
+    /// "Show all" on the list switches the page into history mode — the upper rows hide and
+    /// the list shows the full, paged history.
     /// </summary>
     public class CompanyReputationTab : MonoBehaviour
     {
@@ -15,7 +15,6 @@ namespace AntiqueTradingSimulator.UI
         [SerializeField] private PlayerTrader playerTrader;
 
         [SerializeField] private ReputationColumnUI reputationColumn;
-        [SerializeField] private ReputationColumnUI credibilityColumn;
 
         [Tooltip("Rows hidden while the full history is shown (value cards, level panels).")]
         [SerializeField] private GameObject[] hideWhenExpanded = new GameObject[0];
@@ -27,14 +26,12 @@ namespace AntiqueTradingSimulator.UI
         {
             Bind();
             Subscribe(reputationColumn, true);
-            Subscribe(credibilityColumn, true);
             Refresh();
         }
 
         private void OnDisable()
         {
             Subscribe(reputationColumn, false);
-            Subscribe(credibilityColumn, false);
             if (_company != null) _company.OnCompanyChanged -= Refresh;
             _company = null;
         }
@@ -73,7 +70,6 @@ namespace AntiqueTradingSimulator.UI
             if (_company == null) return;
 
             if (reputationColumn != null) reputationColumn.Refresh(_company, _expanded);
-            if (credibilityColumn != null) credibilityColumn.Refresh(_company, _expanded);
         }
     }
 }

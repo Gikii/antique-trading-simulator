@@ -97,8 +97,9 @@ namespace AntiqueTradingSimulator.Rumours
         [Tooltip("Added per other fake the same planter planted within the recent window.")]
         [Range(0f, 1f)] public float TracePerRecent = 0.10f;
         [Min(0)] public int RecentWindowWeeks = 10;
-        [Range(0f, 1f)] public float TracedCredibilityLoss = 0.10f;
-        [Min(0)] public int TracedReputationLoss = 3;
+        [Tooltip("Reputation the planter loses when traced — set above a typical failed contract, since a " +
+                 "planted lie is a worse breach of trust than a missed deadline.")]
+        [Min(0)] public int TracedReputationLoss = 40;
 
         [Header("NPC planting")]
         [Tooltip("Most NPC-planted rumours active at once.")]
