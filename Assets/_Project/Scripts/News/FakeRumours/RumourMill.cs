@@ -517,7 +517,6 @@ namespace AntiqueTradingSimulator.Rumours
             if (record.PlanterId == Antique.PlayerOwnerId)
             {
                 if (Company == null) return;
-                Company.AddCredibility(-s.TracedCredibilityLoss, reason);
                 Company.AddReputation(-s.TracedReputationLoss, reason);
                 return;
             }
@@ -525,7 +524,6 @@ namespace AntiqueTradingSimulator.Rumours
             var npc = Npcs != null ? Npcs.GetById(record.PlanterId) : null;
             if (npc?.Record == null) return;
 
-            npc.Record.Reputation.AddCredibility(-s.TracedCredibilityLoss, reason, week);
             npc.Record.Reputation.AddReputation(-s.TracedReputationLoss, reason, week);
         }
 

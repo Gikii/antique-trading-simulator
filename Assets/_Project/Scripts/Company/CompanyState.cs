@@ -21,7 +21,6 @@ namespace AntiqueTradingSimulator.Company
     public class ReputationState
     {
         public int Reputation;
-        public float Credibility;
 
         public List<ReputationChange> History = new List<ReputationChange>();
     }

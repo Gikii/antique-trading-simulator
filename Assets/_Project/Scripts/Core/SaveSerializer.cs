@@ -9,7 +9,8 @@ namespace AntiqueTradingSimulator.Core
     {
 
         // 2: money rescaled to 1884 prices (pounds and shillings) — older saves hold amounts ~30x too large.
-        public const int SaveFormatVersion = 2;
+        // 3: company credibility removed — older saves still carry credibility values and change history.
+        public const int SaveFormatVersion = 3;
 
         public static readonly JsonSerializerSettings Settings = CreateSettings();
 

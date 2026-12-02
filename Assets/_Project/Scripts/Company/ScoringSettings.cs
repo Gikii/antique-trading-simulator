@@ -11,7 +11,6 @@ namespace AntiqueTradingSimulator.Company
         CollectionValue,
         ContractsFulfilled,
         Reputation,
-        Credibility,
         MarketShare
     }
 
@@ -21,7 +20,7 @@ namespace AntiqueTradingSimulator.Company
         public ScoreCriterion Criterion;
 
         [Tooltip("Value that earns the full 100 points for this criterion " +
-                 "(£ for Wealth/Collection, count for contracts, points for reputation, 0..1 for credibility/market share).")]
+                 "(£ for Wealth/Collection, count for contracts, points for reputation, 0..1 for market share).")]
         [Min(0.0001f)] public float Target = 1f;
 
         [Tooltip("Relative weight in the final score. Weights don't need to sum to 1.")]
@@ -66,7 +65,6 @@ namespace AntiqueTradingSimulator.Company
             new ScoreCriterionSettings(ScoreCriterion.CollectionValue, 330f, 0.25f),
             new ScoreCriterionSettings(ScoreCriterion.ContractsFulfilled, 12f, 0.15f),
             new ScoreCriterionSettings(ScoreCriterion.Reputation, 2500f, 0.15f),
-            new ScoreCriterionSettings(ScoreCriterion.Credibility, 1f, 0.10f),
             new ScoreCriterionSettings(ScoreCriterion.MarketShare, 0.25f, 0.10f),
         };
 

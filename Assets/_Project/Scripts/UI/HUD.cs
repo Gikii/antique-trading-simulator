@@ -12,7 +12,7 @@ namespace AntiqueTradingSimulator.UI
     /// <summary>
     /// Always-visible top bar (layout built by Tools > UI > HUD > Build Top Bar).
     /// Day, date, Cash and Wealth (cash + market value of owned antiques) come from the
-    /// player's inventory; Reputation, Credibility and Market Share from the CompanyManager,
+    /// player's inventory; Reputation and Market Share from the CompanyManager,
     /// as does the company name on the logo plate (top left).
     /// Labels ("Cash", "Wealth"...) live in the layout; this script writes only the values.
     /// </summary>
@@ -36,7 +36,6 @@ namespace AntiqueTradingSimulator.UI
         [SerializeField] private TMP_Text cashText;
         [SerializeField] private TMP_Text wealthText;
         [SerializeField] private TMP_Text reputationText;
-        [SerializeField] private TMP_Text credibilityText;
         [SerializeField] private TMP_Text marketShareText;
 
         void Awake()
@@ -48,7 +47,6 @@ namespace AntiqueTradingSimulator.UI
         private TooltipTrigger _cashTooltip;
         private TooltipTrigger _wealthTooltip;
         private TooltipTrigger _reputationTooltip;
-        private TooltipTrigger _credibilityTooltip;
         private TooltipTrigger _marketShareTooltip;
         private CompanyManager _company;
 
@@ -83,7 +81,6 @@ namespace AntiqueTradingSimulator.UI
             _company = playerTrader.Company;
             UpdateCompanyName();
             _reputationTooltip = AddTooltip(reputationText);
-            _credibilityTooltip = AddTooltip(credibilityText);
             _marketShareTooltip = AddTooltip(marketShareText);
             if (_company != null)
                 _company.OnCompanyChanged += UpdateCompany;
@@ -185,27 +182,21 @@ namespace AntiqueTradingSimulator.UI
             if (_company == null)
             {
                 SetText(reputationText, NoValue);
-                SetText(credibilityText, NoValue);
                 SetText(marketShareText, NoValue);
                 return;
             }
 
             var reputation = _company.Reputation;
             SetText(reputationText, UIFormat.Number(reputation.Reputation));
-            SetText(credibilityText, UIFormat.Percent(reputation.Credibility));
 
             if (_reputationTooltip != null)
             {
-                var next = reputation.NextTier(ReputationKind.Reputation);
+                var next = reputation.NextTier;
                 _reputationTooltip.Text = $"{reputation.Title}\n" +
                     (next != null
                         ? $"<size=85%>Next: {next.Name} at {UIFormat.Number(next.MinValue)}</size>"
                         : "<size=85%>Highest reputation level</size>");
             }
-
-            if (_credibilityTooltip != null)
-                _credibilityTooltip.Text = $"{reputation.CurrentTier(ReputationKind.Credibility)?.Name}\n" +
-                    "<size=85%>How reliable partners consider your company.</size>";
 
             UpdateMarketShare();
         }

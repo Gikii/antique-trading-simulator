@@ -539,7 +539,10 @@ namespace AntiqueTradingSimulator.Rumours
 
             int traders = Mill.Npcs != null ? Mill.Npcs.NPCs.Count : 0;
             SetText(reachValue, $"about {quote.ExpectedReactors:0.0} of {traders}");
-            SetText(traceValue, UIFormat.Percent(quote.TraceChance));
+            int traceLoss = Mill.Settings != null ? Mill.Settings.TracedReputationLoss : 0;
+            SetText(traceValue, traceLoss > 0
+                ? $"{UIFormat.Percent(quote.TraceChance)}  · {UIFormat.SignedNumber(-traceLoss)} reputation if traced"
+                : UIFormat.Percent(quote.TraceChance));
 
             if (!quote.CanPlant)
                 SetHint(quote.Blocker, true);

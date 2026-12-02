@@ -108,17 +108,19 @@ namespace AntiqueTradingSimulator.UI
             {
                 text.Append("<b>If you deliver:</b> ")
                     .Append(UIFormat.Colorize($"+{settings.ReputationGainFor(contract)} reputation", UIFormat.PositiveColor))
-                    .Append(", ")
-                    .Append(UIFormat.Colorize($"{UIFormat.SignedPercent(settings.CredibilityGainFor(contract))} credibility", UIFormat.PositiveColor))
                     .Append(".\n");
 
-                text.Append("<b>If the deadline passes:</b> ")
-                    .Append(UIFormat.Colorize($"{settings.ReputationLossFor(contract)} reputation", UIFormat.NegativeColor))
-                    .Append(", ")
-                    .Append(UIFormat.Colorize($"{UIFormat.SignedPercent(settings.ContractFailedCredibility)} credibility", UIFormat.NegativeColor));
+                int reputationLoss = settings.ReputationLossFor(contract);
+                text.Append("<b>If the deadline passes:</b> ");
+                if (reputationLoss != 0)
+                    text.Append(UIFormat.Colorize($"{reputationLoss} reputation", UIFormat.NegativeColor));
 
                 if (contract.Penalty > 0f)
-                    text.Append(" and a ").Append(UIFormat.Colorize($"{UIFormat.Money(contract.Penalty)} penalty", UIFormat.NegativeColor));
+                    text.Append(reputationLoss != 0 ? " and a " : "a ")
+                        .Append(UIFormat.Colorize($"{UIFormat.Money(contract.Penalty)} penalty", UIFormat.NegativeColor));
+
+                if (reputationLoss == 0 && contract.Penalty <= 0f)
+                    text.Append(Muted("no penalty"));
 
                 text.Append(".\n");
             }

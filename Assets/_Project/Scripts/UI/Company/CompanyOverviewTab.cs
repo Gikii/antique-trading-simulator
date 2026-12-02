@@ -51,12 +51,11 @@ namespace AntiqueTradingSimulator.UI
         [SerializeField] private StatTileUI collectionTile;
         [SerializeField] private StatTileUI contractsTile;
         [SerializeField] private StatTileUI reputationTile;
-        [SerializeField] private StatTileUI credibilityTile;
         [SerializeField] private StatTileUI marketShareTile;
 
         [Header("Congress readiness")]
         [Tooltip("One bar per ScoreCriterion, in enum order.")]
-        [SerializeField] private ScoreBarUI[] scoreBars = new ScoreBarUI[6];
+        [SerializeField] private ScoreBarUI[] scoreBars = new ScoreBarUI[5];
         [SerializeField] private TMP_Text scoreText;
         [SerializeField] private TMP_Text verdictText;
         [Tooltip("Bars at or above this score use the positive colour, below it the accent colour.")]
@@ -143,14 +142,14 @@ namespace AntiqueTradingSimulator.UI
         private void RefreshCompanyCard(CompanySnapshot now)
         {
             var reputation = _company.Reputation;
-            var tier = reputation.CurrentTier(ReputationKind.Reputation);
-            var next = reputation.NextTier(ReputationKind.Reputation);
+            var tier = reputation.CurrentTier;
+            var next = reputation.NextTier;
 
             // The shop grows with the reputation level: Local Shop → … → Elite House.
             var illustrations = UIIllustrations.Load();
             if (illustrations != null)
                 UIIllustrations.Show(companyIllustration, illustrations.ForCompanyTier(
-                    reputation.TierIndex(ReputationKind.Reputation), reputation.Tiers(ReputationKind.Reputation).Count));
+                    reputation.TierIndex, reputation.Tiers.Count));
 
             SetText(companyNameText, _company.CompanyName);
             SetText(companyTitleText, tier?.Name ?? "");
@@ -160,7 +159,7 @@ namespace AntiqueTradingSimulator.UI
                 : "Highest level reached");
             if (tierProgress != null)
             {
-                tierProgress.SetValue(reputation.ProgressToNextTier(ReputationKind.Reputation));
+                tierProgress.SetValue(reputation.ProgressToNextTier);
                 tierProgress.SetColor(UIFormat.AccentColor);
             }
 
@@ -202,11 +201,6 @@ namespace AntiqueTradingSimulator.UI
             SetTile(reputationTile, ScoreCriterion.Reputation, UIFormat.Number(now.Reputation),
                 UIFormat.SignedNumber(reputationChange), reputationChange, scoring,
                 "Your standing in the antique world. Gives access to contracts, auctions and information — it never changes prices.");
-
-            float credibilityChange = now.Credibility - past.Credibility;
-            SetTile(credibilityTile, ScoreCriterion.Credibility, UIFormat.Percent(now.Credibility),
-                UIFormat.SignedPercent(credibilityChange), credibilityChange, scoring,
-                "How reliable partners consider your company. Grows with kept promises, drops with missed deadlines.");
 
             float shareChange = now.MarketShare - past.MarketShare;
             SetTile(marketShareTile, ScoreCriterion.MarketShare, UIFormat.PercentOneDecimal(now.MarketShare),
@@ -320,7 +314,6 @@ namespace AntiqueTradingSimulator.UI
             ScoreCriterion.CollectionValue => "Collection Value",
             ScoreCriterion.ContractsFulfilled => "Contracts Fulfilled",
             ScoreCriterion.Reputation => "Reputation",
-            ScoreCriterion.Credibility => "Credibility",
             ScoreCriterion.MarketShare => "Market Share",
             _ => criterion.ToString()
         };
@@ -331,7 +324,6 @@ namespace AntiqueTradingSimulator.UI
             ScoreCriterion.CollectionValue => UIFormat.Money(value),
             ScoreCriterion.ContractsFulfilled => UIFormat.Number(value),
             ScoreCriterion.Reputation => UIFormat.Number(value),
-            ScoreCriterion.Credibility => UIFormat.Percent(value),
             ScoreCriterion.MarketShare => UIFormat.PercentOneDecimal(value),
             _ => value.ToString()
         };

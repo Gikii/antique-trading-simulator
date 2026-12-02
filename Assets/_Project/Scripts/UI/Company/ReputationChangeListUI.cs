@@ -8,9 +8,9 @@ using UnityEngine.UI;
 namespace AntiqueTradingSimulator.UI
 {
     /// <summary>
-    /// "Recent reputation/credibility changes" list. Collapsed: the latest few changes.
+    /// "Recent reputation changes" list. Collapsed: the latest few changes.
     /// Expanded ("Show all"): the whole history, paged. The owning tab decides which mode is
-    /// on (both lists switch together) — this list only reports clicks on its toggle button.
+    /// on — this list only reports clicks on its toggle button.
     /// </summary>
     public class ReputationChangeListUI : MonoBehaviour
     {
@@ -34,7 +34,6 @@ namespace AntiqueTradingSimulator.UI
 
         private readonly List<ReputationChangeRowUI> _rows = new List<ReputationChangeRowUI>();
         private readonly List<ReputationChange> _changes = new List<ReputationChange>();
-        private ReputationKind _kind;
         private bool _expanded;
         private int _page;
 
@@ -49,10 +48,9 @@ namespace AntiqueTradingSimulator.UI
             if (nextButton != null) nextButton.onClick.AddListener(() => ChangePage(1));
         }
 
-        /// <param name="newestFirst">All changes of this list's kind, newest first.</param>
-        public void Set(ReputationKind kind, IReadOnlyList<ReputationChange> newestFirst, bool expanded)
+        /// <param name="newestFirst">All reputation changes, newest first.</param>
+        public void Set(IReadOnlyList<ReputationChange> newestFirst, bool expanded)
         {
-            _kind = kind;
             if (expanded != _expanded) _page = 0;
             _expanded = expanded;
 
@@ -85,10 +83,7 @@ namespace AntiqueTradingSimulator.UI
                 if (!visible) continue;
 
                 var change = _changes[start + i];
-                string delta = _kind == ReputationKind.Reputation
-                    ? UIFormat.SignedNumber(change.Delta)
-                    : UIFormat.SignedPercent(change.Delta);
-                _rows[i].Set(UIFormat.GameDate(change.Week), delta, change.Delta, change.Reason);
+                _rows[i].Set(UIFormat.GameDate(change.Week), UIFormat.SignedNumber(change.Delta), change.Delta, change.Reason);
             }
 
             if (emptyText != null)

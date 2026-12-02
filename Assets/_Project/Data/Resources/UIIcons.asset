@@ -24,7 +24,6 @@ MonoBehaviour:
   Wealth: {fileID: 21300000, guid: 6b42cd2f7e1b73840b7bd53f41cd6264, type: 3}
   CollectionValue: {fileID: 21300000, guid: 4732dec8513234043b020dbcadd530d6, type: 3}
   Reputation: {fileID: 21300000, guid: 62b6e525e2d4ac5498893a97b9f5d7b9, type: 3}
-  Credibility: {fileID: 21300000, guid: d6bf11b7b837a7645851d92d758eb77b, type: 3}
   MarketShare: {fileID: 21300000, guid: 510176624137e1445a7b584ceb38bca9, type: 3}
   ContractsFulfilled: {fileID: 21300000, guid: fcaf4734d9a25be4e956befacf9f53b1, type: 3}
   Calendar: {fileID: 21300000, guid: 684e2089fb25fa342b073f771f4e8c75, type: 3}
@@ -63,9 +62,3 @@ MonoBehaviour:
   - {fileID: 21300000, guid: fc192d75f5381a2458c74ea773fed194, type: 3}
   - {fileID: 21300000, guid: bbde1f85db88d4a47a1c2d3e8b98dab7, type: 3}
   - {fileID: 21300000, guid: fb33e8b0dcf7ec845bbfd18c95914640, type: 3}
-  CredibilityBadges:
-  - {fileID: 21300000, guid: 6dbecbd77bf8a1942bb0cc5bc07f087c, type: 3}
-  - {fileID: 21300000, guid: 4c019acb46974954d8d8eec4934c83a1, type: 3}
-  - {fileID: 21300000, guid: 7bca7babc4d71bb42a3af3f1c5acde69, type: 3}
-  - {fileID: 21300000, guid: 2532c477bf9baf44f924130fdf51d1d3, type: 3}
-  - {fileID: 21300000, guid: 6b9677e6d49c42d43978045b06c136bd, type: 3}

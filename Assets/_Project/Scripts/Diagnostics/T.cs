@@ -249,7 +249,7 @@ namespace AntiqueTradingSimulator.Diagnostics
 
         public const string FactReputationChangeName = "fact_reputation_change";
         public const string FactReputationChangeHeader =
-            "run_id,seq,week,tick,day_index,game_date,trader_id,kind,delta,reason,value_before,value_after," +
+            "run_id,seq,week,tick,day_index,game_date,trader_id,delta,reason,value_before,value_after," +
             "tier_index_before,tier_index_after,tier_name_after,crossed_tier,progress_to_next_tier," +
             "unlocked_contract_classes,unlocked_restoration_options,source_event_seq";
 

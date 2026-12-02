@@ -21,7 +21,6 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 264a954905e2187479652db3d5dd7572, type: 3}
   NextEvent: {fileID: 21300000, guid: 8da032253d2238e45a14c44c896b4d7b, type: 3}
   Reputation: {fileID: 21300000, guid: b92d854360c4a8843b058f4e90a71670, type: 3}
-  Credibility: {fileID: 21300000, guid: c3a196e9ede5ab1419f259f8839977de, type: 3}
   Upgrades:
   - Type: 0
     Banner: {fileID: 21300000, guid: 0a7cb9f9777f5384eafd29dc366b9f23, type: 3}
