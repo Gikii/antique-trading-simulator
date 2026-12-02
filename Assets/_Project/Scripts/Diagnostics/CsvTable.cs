@@ -16,7 +16,9 @@ namespace AntiqueTradingSimulator.Diagnostics
         public string Name { get; }
         public int ColumnCount { get; }
         public long RowsWritten { get; private set; }
-        public long RowsRejected { get; private set; }
+
+        /// <summary>Rows whose cell count did not match the header and were squared up to it.</summary>
+        public long RowsMalformed { get; private set; }
 
         private StreamWriter _writer;
         private readonly CsvRow _pooled;
@@ -67,11 +69,23 @@ namespace AntiqueTradingSimulator.Diagnostics
             if (ReferenceEquals(row, _pooled)) _pooledInUse = false;
             if (_writer == null) return;
 
+            // A mismatch is a bug in the row builder, and it used to throw here. That throw had to
+            // travel up through whatever call site was writing the row, and the ones in
+            // BeginSession are not wrapped — a single wrong N(count) took down the whole session
+            // before it had subscribed its weekly passes or written a flushable byte. So the row
+            // is squared up to the header instead: short rows gain empty cells, long rows lose
+            // their tail. The row survives, the columns stay aligned, and the fault is loud.
             if (cells.Count != ColumnCount)
             {
-                RowsRejected++;
-                throw new InvalidOperationException(
-                    $"CsvTable '{Name}': row has {cells.Count} cells, header has {ColumnCount}.");
+                RowsMalformed++;
+                if (RowsMalformed == 1)
+                    UnityEngine.Debug.LogError(
+                        $"CsvTable '{Name}': row has {cells.Count} cells, header has {ColumnCount}. " +
+                        (cells.Count < ColumnCount ? "Padding with empties." : "Dropping the extra cells.") +
+                        " Fix the row builder — the column count is a contract.");
+
+                while (cells.Count < ColumnCount) cells.Add("");
+                if (cells.Count > ColumnCount) cells.RemoveRange(ColumnCount, cells.Count - ColumnCount);
             }
 
             for (int i = 0; i < cells.Count; i++)

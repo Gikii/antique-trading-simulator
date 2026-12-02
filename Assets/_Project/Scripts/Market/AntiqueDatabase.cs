@@ -43,6 +43,25 @@ namespace AntiqueTradingSimulator.Market
             return null;
         }
 
+        /// <summary>
+        /// Looks up a definition without logging an error when there is none.
+        /// </summary>
+        public static bool TryGetById(string id, out AntiqueDefinition def)
+        {
+            EnsureLoaded();
+
+            if (string.IsNullOrEmpty(id))
+            {
+                def = null;
+                return false;
+            }
+
+            return _definitionsById.TryGetValue(id, out def);
+        }
+
+        /// <summary>True when the id names a loaded definition. Silent on a miss.</summary>
+        public static bool Exists(string id) => TryGetById(id, out _);
+
         public static List<AntiqueDefinition> GetAll()
         {
             EnsureLoaded();

@@ -15,11 +15,12 @@ namespace AntiqueTradingSimulator.Diagnostics
         private readonly TelemetryRecorder _host;
         private readonly TelemetryRun _run;
 
-        /// <summary>Profit an exclusive must leave — NPCTrader.ExclusiveMinProfitShare.</summary>
-        private const float ExclusiveMinProfitShare = 0.15f;
+        /// <summary>The agents' own decision constants, so both sides judge a contract by their rules.</summary>
+        private static TraderPolicy Policy => TraderPolicy.Default;
 
-        /// <summary>Margin a discretionary purchase must leave on the reserves — NPCTrader.ReserveSafetyMargin.</summary>
-        private const float ReserveSafetyMargin = 1.25f;
+        private static float ExclusiveMinProfitShare => Policy.ExclusiveMinProfitShare;
+
+        private static float ReserveSafetyMargin => Policy.ReserveSafetyMargin;
 
         private readonly List<float> _offers = new List<float>();
 
@@ -93,6 +94,34 @@ namespace AntiqueTradingSimulator.Diagnostics
 
                 if (!anyone) Write(contract, null, "Expired", "Event", 0f, 0f);
                 _host.WeeklyLog.CountContract("Expired", anyone);
+            });
+        }
+
+        /// <summary>
+        /// A trader took a contract on. Written where ContractsAccepted is raised, so the event
+        /// count and the cumulative counter agree.
+        /// </summary>
+        public void ContractAccepted(Contract contract, string traderId)
+        {
+            _run.Safe(T.FactContractStateName, "OnContractAccepted", () =>
+            {
+                if (contract == null) return;
+                _host.Dimensions.EnsureContract(contract, "WeeklyRoll");
+                Write(contract, traderId, "Accepted", "Event", 0f, 0f);
+            });
+        }
+
+        /// <summary>
+        /// A trader lost a contract it had taken on, by dropping it or by its deadline passing.
+        /// Written where ContractsFailed is raised, so the two agree.
+        /// </summary>
+        public void ContractFailed(Contract contract, string traderId)
+        {
+            _run.Safe(T.FactContractStateName, "OnContractFailed", () =>
+            {
+                if (contract == null) return;
+                _host.Dimensions.EnsureContract(contract, "WeeklyRoll");
+                Write(contract, traderId, "Failed", "Event", 0f, 0f);
             });
         }
 
@@ -265,16 +294,33 @@ namespace AntiqueTradingSimulator.Diagnostics
 
             BuildOfferPlan(contract, needed, npc, profile, out int rejectedOnPrice);
             int found = _offers.Count;
-            float planned = 0f;
-            for (int i = 0; i < _offers.Count; i++) planned += _offers[i];
 
-            bool affordable = found >= needed && planned <= cashLimit;
-            bool reachable = found >= needed;
+            float planned = ContractMath.PlannedCost(_host, contract, _offers, needed);
+
+            float firstTranche = 0f;
+            int ticksPerPeriod = _host.Clock != null ? _host.Clock.TicksPerPeriod : 0;
+            int tranche = Mathf.Min(ContractMath.ContractSlotsAllowed(npc, profile, ticksPerPeriod), _offers.Count);
+            for (int i = 0; i < tranche; i++) firstTranche += _offers[i];
+
+            float recentIncome = ContractMath.RecentWeeklyIncome(state);
+            int weeksLeft = Mathf.Max(1, latest - _run.Week);
+            float capacity = ContractMath.FundingCapacity(inventory.Cash, contractReserve,
+                recentIncome, weeksLeft, profile);
+
+            float coverage = ContractMath.ExpectedCoverage(_host, contract, _run.Week, found);
+
+            bool covered = coverage >= needed;
+            bool affordable = covered && firstTranche <= cashLimit && planned <= capacity;
+            bool reachable = found > 0;
             float profit = contract.TotalReward - planned;
             float minProfit = contract.Type == ContractType.Exclusive
                 ? contract.TotalReward * ExclusiveMinProfitShare
                 : 0f;
-            bool attractive = found >= needed && profit > minProfit;
+            float weeks = Mathf.Max(1, contract.DeadlineWeek - _run.Week);
+            float weeklyReturn = planned > 0f ? profit / planned / weeks : 0f;
+            bool clearsHurdle = weeklyReturn >= ContractMath.TargetWeeklyReturn(profile);
+
+            bool attractive = covered && profit > minProfit && clearsHurdle;
 
             // A profile that never takes contracts is blocked by that, not unblocked, and an
             // exclusive already claimed by someone else is AlreadyClaimed rather than Committed.
@@ -286,9 +332,9 @@ namespace AntiqueTradingSimulator.Diagnostics
                 !meetsReputation ? "Reputation" :
                 !claimable ? "AlreadyClaimed" :
                 cashLimit <= 0f ? "Cash" :
-                found < needed ? (rejectedOnPrice > 0 ? "PriceCeiling" : "Supply") :
-                !affordable ? "Cash" :
+                !covered ? (rejectedOnPrice > 0 ? "PriceCeiling" : "Supply") :
                 !reachable ? "Timing" :
+                !affordable ? "Cash" :
                 !attractive ? "Profit" : "NotBlocked";
 
             _run.StampWeek(table)

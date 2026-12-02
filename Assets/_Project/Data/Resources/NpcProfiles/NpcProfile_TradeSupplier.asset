@@ -1,0 +1,84 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 144da43efa968904683821ea892bd4ca, type: 3}
+  m_Name: NpcProfile_TradeSupplier
+  m_EditorClassIdentifier: Assembly-CSharp::AntiqueTradingSimulator.Agents.NpcBehaviorProfile
+  id: supplier
+  ProfileName: Trade Supplier
+  TraderNames:
+  - Lowry & Vance
+  - Carrow Exchange
+  StartingCash: 120
+  PreferredTypes: 
+  PreferredCountries: 
+  PreferredCenturies: 
+  ActionsPerPeriod: 8
+  ContractSlotShare: 0.8
+  IntentOrder: 00000000020000000700000008000000010000000400000003000000
+  MinBargainScore: 0.04
+  AccessLevel: 2
+  RumorTrust: 0.3
+  LeakTrust: 0.7
+  MinReactionDelayWeeks: 0
+  MaxReactionDelayWeeks: 1
+  RumourPlantChance: 0
+  WeeklyBudgetFraction: 0.45
+  RiskTolerance: 0.6
+  BudgetAccrualWeeks: 1
+  OutlookWeight: 0.5
+  SpeculationBudgetShare: 0.2
+  BargainBudgetShare: 0.75
+  RestorationBudgetShare: 0.05
+  FullConvictionAt: 0.25
+  MinConditionToBuy: 0.3
+  ConditionPremium: 0
+  NeverSells: 0
+  ProfitTargetMultiplier: 1.08
+  MinHoldingWeeksBeforeSell: 0
+  PatientSellAfterWeeks: 2
+  PatientProfitMultiplier: 1.02
+  StopLossMultiplier: 0.4
+  ListsOnMarket: 1
+  Stance: 1
+  PanicSellAfterWeeks: 1
+  ExitLeadWeeks: 1
+  ListingMarkup: 1.08
+  ListingPriceCutPerWeek: 0.18
+  MinListingMultiplier: 1.02
+  RelistAfterWeeks: 2
+  SeasonalForesight: 0.3
+  SeasonalHorizonWeeks: 4
+  TrendSensitivity: 0.3
+  TrendWindowWeeks: 8
+  MaxTrendBoost: 0.15
+  StartingWarehouseLevel: 2
+  WeeklyEndowment: 0
+  TakesContracts: 0
+  ContractPanicWeeks: 2
+  Restores: 0
+  RestorationHurdle: 1.25
+  MaxRestorationWeeks: 6
+  MaxRestorationShareOfCash: 0.25
+  MaxConcurrentRestorations: 1
+  RestoresForContracts: 0
+  BuysToRestore: 0
+  ListsIntoOwnRumour: 1
+  ExitTargetRatio: 1.2
+  ExitDumpLeadWeeks: 1
+  ExitPumpConfidence: 0.7
+  AuctionAttendance: 0.6
+  AuctionValueMultiplier: 0.95
+  AuctionBudgetShare: 0.35
+  AuctionNewsPremium: 0.15
+  AuctionFeverChance: 0.1
+  AuctionFeverRaise: 0.1
+  AuctionHesitation: 0.2

@@ -25,7 +25,7 @@ namespace AntiqueTradingSimulator.Agents
     /// serializable for save/load. Plain C# on purpose: NPCs have no scene presence.
     /// </summary>
     [Serializable]
-    public class NPCTrader : IInformationReceiver, IRestorationClient
+    public partial class NPCTrader : IInformationReceiver, IRestorationClient
     {
         public string Id { get; private set; }
         public string ProfileId { get; }
@@ -37,37 +37,45 @@ namespace AntiqueTradingSimulator.Agents
         private readonly TransportManager _transportManager;
         private readonly RestorationManager _restorationManager;
 
-        // NPCs always ship with the standard service.
+        /// <summary>The service a trader falls back to when it cannot quote, and the contract default.</summary>
         private const TransportOption NpcTransportOption = TransportOption.Standard;
+
         private NpcBehaviorProfile _profileCache;
         public NpcBehaviorProfile Profile => _profileCache ??= NpcProfileDatabase.GetById(ProfileId);
 
         public InfoAccessLevel AccessLevel => Profile != null ? Profile.AccessLevel : InfoAccessLevel.LocalPress;
         public string ReceiverId => Id;
 
-        private const int NewsActionWindowWeeks = 2;
+        /// <summary>The decision rules this trader and the telemetry mirrors both read.</summary>
+        private static readonly TraderPolicy Policy = TraderPolicy.Default;
 
-        /// <summary>Exclusive contracts must leave at least this share of the reward as profit (they carry a penalty).</summary>
-        private const float ExclusiveMinProfitShare = 0.15f;
+        /// <summary>
+        /// Most pieces one buying intention may take in a week, so a cheap type with a strong view
+        /// cannot be cornered in a single slot.
+        /// </summary>
+        private const int MaxPiecesPerPosition = 4;
 
-        /// <summary>Share of cash an NPC may tie up in contract purchases at once.</summary>
-        private const float ContractCashShareBase = 0.40f;
+        /// <summary>Kinds of source a trader keeps a standing opinion of; BeliefSource's member count.</summary>
+        private const int BeliefSourceCount = 4;
 
-        /// <summary>How much of its cash RiskTolerance 1 adds to ContractCashShareBase.</summary>
-        private const float ContractCashShareRiskSpan = 0.35f;
-
-        /// <summary> /// How far RiskTolerance 1 lifts the price ceiling when buying to fill a contract </summary>
-        private const float ContractRiskPremium = 0.35f;
-
-        /// <summary>A discretionary purchase may not take cash below the contract reserve times this variable.</summary>
-        private const float ReserveSafetyMargin = 1.25f;
-
-        private const float CommittedBargainPenalty = 2f;
-
-        /// <summary>Expected seasonal rise (fall) beyond which a far-sighted NPC holds (sells) an antique.</summary>
-        private const float SeasonalHoldThreshold = 0.03f;
+        // The six shared decision constants, read off Policy so the agents, the mirrors and the
+        // contract recorder all judge a trade by one set of rules.
+        private static float ExclusiveMinProfitShare => Policy.ExclusiveMinProfitShare;
+        private static float ContractRiskPremium => Policy.ContractRiskPremium;
+        private static float ReserveSafetyMargin => Policy.ReserveSafetyMargin;
+        private static float CoverageConfidence => Policy.CoverageConfidence;
+        private static float IncomeConfidence => Policy.IncomeConfidence;
 
         private const float ConditionEpsilon = 0.005f;
+
+        /// <summary>Weeks ahead a trader looks when pricing a listing or valuing a purchase.</summary>
+        private const int PricingHorizonWeeks = 8;
+
+        /// <summary>Believed fall at which a trader gets out of a plain holding.</summary>
+        private const float BadNewsThreshold = 0.04f;
+
+        /// <summary>Believed rise at which a trader keeps waiting instead of taking its profit.</summary>
+        private const float GoodNewsThreshold = 0.04f;
 
         /// <summary>Weeks after an antique arrives that a planned resale restoration stays worth starting.</summary>
         private const int RestorationLegGraceWeeks = 4;
@@ -76,12 +84,6 @@ namespace AntiqueTradingSimulator.Agents
         private const int DefaultBudgetAccrualWeeks = 4;
 
         public float ActivityScale { get; set; } = 1f;
-
-        private struct PendingReaction
-        {
-            public NewsItem News;
-            public int ReactionWeek;
-        }
 
         private readonly struct Offer
         {
@@ -110,24 +112,55 @@ namespace AntiqueTradingSimulator.Agents
             public bool NeedsRestoration => !string.IsNullOrEmpty(RestorationOptionId);
         }
 
-        private readonly List<PendingReaction> _pendingReactions = new();
+        /// <summary>Everything this trader believes about where prices are going.</summary>
+        public TraderWorldView WorldView { get; private set; }
 
-        /// <summary>Scope of the rumour this NPC planted, to sell into. Empty when it has none running.</summary>
-        private readonly List<NewsEventData> _rumourExitScope = new();
+        /// <summary>This week's intentions, built by Review and spent by the action slots.</summary>
+        private readonly TraderAgenda _agenda = new();
 
-        /// <summary>First week to start selling into its own rumour; -1 = no rumour running.</summary>
-        private int _rumourExitWeek = -1;
+        /// <summary>The intentions being spent right now. Cleared and rebuilt by Review each week.</summary>
+        public IReadOnlyList<AgendaItem> Agenda => _agenda.Items;
 
-        /// <summary>The rumour's claimed week: selling after it is pointless, the hangover has landed.</summary>
-        private int _rumourClaimWeek = -1;
+        /// <summary>Last week's agenda as the slots left it, kept for the diagnostics.</summary>
+        private readonly List<AgendaItem> _spentAgenda = new();
 
-        /// <summary>First week the exit stops asking its price and sells to the market; -1 = no rumour running.</summary>
-        private int _rumourDumpWeek = -1;
+        /// <summary>Holdings with a reason to sell, gathered each week before the exit cap is applied.</summary>
+        private readonly List<(float Weight, string HoldingId, string Name, Position Plan, DisposalReason Reason)>
+            _exitCandidates = new();
 
-        /// <summary>Set by PlanPeriod once a week when the profile's roll comes up; spent by TierPlantRumour.</summary>
+        /// <summary>
+        /// Last week's intentions with their executed and skipped state, for the diagnostics.
+        /// Review copies the agenda here before clearing it, so a reader sees a spent week.
+        /// </summary>
+        public IReadOnlyList<AgendaItem> SpentAgenda => _spentAgenda;
+
+        /// <summary>The position behind one held antique, or null. Read-only; for the diagnostics.</summary>
+        public Position PositionFor(string antiqueId) => PlanFor(antiqueId);
+
+        /// <summary>Every antique this trader holds a position on, for the one-position invariant check.</summary>
+        public IEnumerable<string> PositionAntiqueIds => _plans.Keys;
+
+        /// <summary>What is left of the week's allowance, per reason for spending it.</summary>
+        private float _speculationBudget;
+        private float _bargainBudget;
+        private float _restorationBudget;
+
+        /// <summary>Cash the week's committed costs are short of; 0 when there is none.</summary>
+        private float _cashShortfall;
+
+        /// <summary>
+        /// Types already given a buying intention this week. A set, because the market's listings
+        /// are in insertion order rather than grouped by type.
+        /// </summary>
+        private readonly HashSet<string> _seenDefinitions = new HashSet<string>(System.StringComparer.Ordinal);
+
+        /// <summary>Scratch list for matching a planted rumour's scopes against the holdings.</summary>
+        private readonly List<NewsEventData> _scopeScratch = new();
+
+        /// <summary>Set once a week by the review when the profile's roll comes up; spent by a slot.</summary>
         private bool _mayPlantRumour;
 
-        private readonly Dictionary<string, Plan> _plans = new();
+        private readonly Dictionary<string, Position> _plans = new();
 
         private int _planWeek = -1;
         private readonly List<int> _slotTicks = new();
@@ -139,6 +172,10 @@ namespace AntiqueTradingSimulator.Agents
         private int _lastObligationTick = -1;
         private int _lastListingRevisionWeek = -1;
         private System.Random _rng;
+
+        // Trading income per week, newest last, used to project what a contract can be funded from.
+        private readonly List<float> _incomeTrail = new();
+        private float _incomeThisWeek;
 
         private readonly List<Contract> _contractScratch = new();
         private readonly List<Offer> _offerScratch = new();
@@ -175,10 +212,28 @@ namespace AntiqueTradingSimulator.Agents
             Inventory.Ledger.OnEntryAdded += entry =>
             {
                 if (entry.Category == LedgerCategory.Sale) Record.RecordSale(entry.Amount);
+
+                if (entry.Category == LedgerCategory.Sale || entry.Category == LedgerCategory.DistressSale)
+                    _incomeThisWeek += Mathf.Max(0f, entry.Amount);
             };
 
             if (_restorationManager != null)
                 _restorationManager.OnRestorationCompleted += HandleRestorationCompleted;
+
+            WorldView = new TraderWorldView(Id, economyManager);
+        }
+
+        /// <summary>
+        /// Gives the trader the same storage, events and dependency graph the player has. Called
+        /// right after construction, before any news can arrive.
+        /// </summary>
+        public void AttachEnvironment(WarehouseSettings warehouseSettings, int startingCapacityLevel,
+            Events.EventManager eventManager = null, Dependency.DependencyManager dependencyManager = null)
+        {
+            if (warehouseSettings != null)
+                Inventory.AttachWarehouse(new Warehouse(warehouseSettings, startingCapacityLevel));
+
+            WorldView = new TraderWorldView(Id, _economyManager, eventManager, dependencyManager);
         }
 
         public void Detach()
@@ -206,7 +261,7 @@ namespace AntiqueTradingSimulator.Agents
             var profile = Profile;
             if (profile == null || _economyManager.Market == null) return;
 
-            if (_planWeek != week) PlanPeriod(week, tick, profile);
+            if (_planWeek != week) Review(week, tick, profile);
 
             if (_lastObligationTick != tick)
             {
@@ -217,7 +272,7 @@ namespace AntiqueTradingSimulator.Agents
             while (_slotTicks.Count > 0 && _slotTicks[0] <= tick)
             {
                 _slotTicks.RemoveAt(0);
-                RunOneBudgetedAction(week, profile);
+                RunOneBudgetedAction(week, tick, profile);
             }
         }
 
@@ -228,8 +283,9 @@ namespace AntiqueTradingSimulator.Agents
 
             while (_slotTicks.Count > 0)
             {
+                int tick = _slotTicks[0];
                 _slotTicks.RemoveAt(0);
-                RunOneBudgetedAction(_planWeek, profile);
+                RunOneBudgetedAction(_planWeek, tick, profile);
             }
         }
 
@@ -238,33 +294,131 @@ namespace AntiqueTradingSimulator.Agents
             var profile = Profile;
             if (profile == null || _economyManager.Market == null) return;
 
-            PlanPeriod(currentWeek, 0, profile);
+            Review(currentWeek, 0, profile);
             RunObligations(currentWeek, profile);
             FlushRemainingSlots();
         }
 
         // ---------------------------------------------------------------- planning
 
-        private void PlanPeriod(int week, int fromTick, NpcBehaviorProfile profile)
+        /// <summary>
+        /// The week's one decision point: ages what the trader believes, pays its costs, prices its
+        /// listings and settles what it means to do, so the slots only carry the decisions out.
+        /// Runs on the first tick of the week, after the events and news of that week have landed.
+        /// </summary>
+        private void Review(int week, int fromTick, NpcBehaviorProfile profile)
         {
             _planWeek = week;
             _contractSlotsUsed = 0;
             _lastObligationTick = -1;
             _rng = new System.Random(SeedFor(week));
 
+            WorldView?.AdvanceWeek(week);
+            PayEndowment(profile);
+
             DropInactiveContracts();
-            DropExpiredReactions(week);
-            DropFinishedRumourExit(week);
             DropDeadPlans(week);
 
             _mayPlantRumour = profile.RumourPlantChance > 0f && !profile.NeverSells &&
-                              UnityEngine.Random.value < profile.RumourPlantChance;
+                              _rng.NextDouble() < profile.RumourPlantChance;
+
+            RollIncomeTrail();
 
             _contractReserve = CalculateContractReserve();
             _planReserve = CalculatePlanReserve();
             GrantWeekBudget(week, profile);
+            SplitWeekBudget(profile);
 
             RollSlotTicks(fromTick, profile);
+
+            RepriceListings(week, profile);
+            BuildAgenda(week, profile);
+        }
+
+        /// <summary>Pays a collector's weekly endowment, the only income a trader that never sells has.</summary>
+        private void PayEndowment(NpcBehaviorProfile profile)
+        {
+            if (profile.WeeklyEndowment <= 0f) return;
+            Inventory.AddCash(profile.WeeklyEndowment, LedgerCategory.Other, "Endowment");
+        }
+
+        /// <summary>
+        /// Divides the week's allowance between the reasons for spending it, so buying into a
+        /// believed move cannot take the money set aside for the open board.
+        /// </summary>
+        private void SplitWeekBudget(NpcBehaviorProfile profile)
+        {
+            float speculation = Mathf.Max(0f, profile.SpeculationBudgetShare);
+            float bargain = Mathf.Max(0f, profile.BargainBudgetShare);
+            float restoration = Mathf.Max(0f, profile.RestorationBudgetShare);
+
+            float total = speculation + bargain + restoration;
+            if (total <= 0f)
+            {
+                _speculationBudget = 0f;
+                _bargainBudget = _weekBudget;
+                _restorationBudget = 0f;
+                return;
+            }
+
+            _speculationBudget = _weekBudget * speculation / total;
+            _bargainBudget = _weekBudget * bargain / total;
+            _restorationBudget = _weekBudget * restoration / total;
+        }
+
+        /// <summary>What is left this week for one reason to spend, capped by the whole allowance.</summary>
+        private float BudgetFor(Intent intent)
+        {
+            float envelope = intent switch
+            {
+                Intent.OpenPosition => _speculationBudget,
+                Intent.TakeBargain => _bargainBudget,
+                Intent.SendToWorkshop => _restorationBudget,
+                _ => _weekBudget
+            };
+
+            return Mathf.Min(_weekBudget, Mathf.Max(0f, envelope));
+        }
+
+        /// <summary>Takes a spend out of both its envelope and the week's allowance.</summary>
+        private void SpendFrom(Intent intent, float amount)
+        {
+            _weekBudget = Mathf.Max(0f, _weekBudget - amount);
+
+            switch (intent)
+            {
+                case Intent.OpenPosition:
+                    _speculationBudget = Mathf.Max(0f, _speculationBudget - amount);
+                    break;
+                case Intent.TakeBargain:
+                    _bargainBudget = Mathf.Max(0f, _bargainBudget - amount);
+                    break;
+                case Intent.SendToWorkshop:
+                    _restorationBudget = Mathf.Max(0f, _restorationBudget - amount);
+                    break;
+            }
+        }
+
+        /// <summary>Closes the week's trading income into the trail and drops anything past the window.</summary>
+        private void RollIncomeTrail()
+        {
+            int window = Mathf.Max(1, Policy.IncomeTrailWeeks);
+
+            _incomeTrail.Add(_incomeThisWeek);
+            _incomeThisWeek = 0f;
+
+            while (_incomeTrail.Count > window) _incomeTrail.RemoveAt(0);
+        }
+
+        /// <summary>Mean trading income per week over the trail. 0 until a full week has been seen.</summary>
+        private float RecentWeeklyIncome()
+        {
+            if (_incomeTrail.Count == 0) return 0f;
+
+            float sum = 0f;
+            for (int i = 0; i < _incomeTrail.Count; i++) sum += _incomeTrail[i];
+
+            return Mathf.Max(0f, sum / _incomeTrail.Count);
         }
 
         private void GrantWeekBudget(int week, NpcBehaviorProfile profile)
@@ -322,15 +476,27 @@ namespace AntiqueTradingSimulator.Agents
                 if (taken[t]) _slotTicks.Add(t);
         }
 
-        private int SeedFor(int week)
+        private int SeedFor(int week) => Fnv1a(Id ?? TraderName ?? "npc") ^ (week * 397);
+
+        /// <summary>
+        /// The stream for judging one news item, seeded from the trader, the item and the week, so
+        /// the verdict is a pure function of the three whatever order items arrive in.
+        /// </summary>
+        private System.Random ReceptionRng(string newsId, int deliveryWeek) =>
+            new System.Random(Fnv1a(Id ?? TraderName ?? "npc") ^ Fnv1a(newsId) ^ (deliveryWeek * 397));
+
+        /// <summary>FNV-1a, which is stable across runs and platforms where GetHashCode is not.</summary>
+        private static int Fnv1a(string text)
         {
             unchecked
             {
                 int hash = (int)2166136261;
-                string id = Id ?? TraderName ?? "npc";
-                for (int i = 0; i < id.Length; i++)
-                    hash = (hash ^ id[i]) * 16777619;
-                return hash ^ (week * 397);
+                if (text == null) return hash;
+
+                for (int i = 0; i < text.Length; i++)
+                    hash = (hash ^ text[i]) * 16777619;
+
+                return hash;
             }
         }
 
@@ -358,16 +524,16 @@ namespace AntiqueTradingSimulator.Agents
         // ---------------------------------------------------------------- plans
 
         /// <summary>The plan for an owned antique, or null.</summary>
-        private Plan PlanFor(string antiqueId) =>
+        private Position PlanFor(string antiqueId) =>
             antiqueId != null && _plans.TryGetValue(antiqueId, out var plan) ? plan : null;
 
         /// <summary>The plan for an owned antique, creating a plain resale one if it has none.</summary>
-        private Plan PlanForOrCreate(Antique antique, int week) =>
+        private Position PlanForOrCreate(Antique antique, int week) =>
             PlanFor(antique.Id) ?? RecordPlan(antique.Id, antique.PurchasePrice, week, PlanPurpose.Resale);
 
-        private Plan RecordPlan(string antiqueId, float costBasis, int week, PlanPurpose purpose, string contractId = null)
+        private Position RecordPlan(string antiqueId, float costBasis, int week, PlanPurpose purpose, string contractId = null)
         {
-            var plan = new Plan
+            var plan = new Position
             {
                 CostBasis = Core.Money.RoundToShilling(costBasis),
                 AcquiredWeek = week,
@@ -414,8 +580,8 @@ namespace AntiqueTradingSimulator.Agents
                     if (contract == null || contract.Status != ContractStatus.Active) plan.FallBackToResale();
                 }
 
-                if (plan.Purpose == PlanPurpose.RumourExit && (_rumourExitWeek < 0 || week >= _rumourClaimWeek))
-                    plan.FallBackToResale();
+                // RumourExit is a retired purpose: anything carrying it falls back to plain stock.
+                if (plan.Purpose == PlanPurpose.RumourExit) plan.FallBackToResale();
 
                 if (plan.HasRestorationLeg && week > plan.StartRestoreByWeek && !IsRestoring(pair.Key))
                     plan.ClearRestorationLeg();
@@ -447,208 +613,6 @@ namespace AntiqueTradingSimulator.Agents
             return Core.Money.RoundToShilling(reserve);
         }
 
-        // ---------------------------------------------------------------- restoration bar
-
-        /// <summary>A workshop worth sending one antique to, and what that is worth per week.</summary>
-        private readonly struct RestorationLeg
-        {
-            public readonly RestorationOption Option;
-            public readonly float Fee;
-            public readonly int Weeks;
-            /// <summary>Risk-adjusted value the antique is worth on its return, at today's prices.</summary>
-            public readonly float ExpectedValue;
-            public readonly float WeeklyReturn;
-
-            public RestorationLeg(RestorationOption option, float fee, int weeks, float expectedValue, float weeklyReturn)
-            {
-                Option = option;
-                Fee = fee;
-                Weeks = weeks;
-                ExpectedValue = expectedValue;
-                WeeklyReturn = weeklyReturn;
-            }
-
-            public bool Exists => Option != null;
-        }
-
-        /// <summary>How long this trader usually holds a piece before selling it.</summary>
-        private int HoldWeeks(NpcBehaviorProfile profile) =>
-            profile.PatientSellAfterWeeks > 0 ? profile.PatientSellAfterWeeks : Mathf.Max(1, profile.MinHoldingWeeksBeforeSell);
-
-        /// <summary>
-        /// The return per week this trader expects of its own capital: its profit target over its
-        /// usual hold. A collector that never sells has no such target, so adding value is enough.
-        /// </summary>
-        private float TargetWeeklyReturn(NpcBehaviorProfile profile) =>
-            profile.NeverSells ? 0f : Mathf.Max(0f, profile.ProfitTargetMultiplier - 1f) / HoldWeeks(profile);
-
-        /// <summary>
-        /// What the antique is worth at a condition, with the profile's condition premium and season,
-        /// rounded as the market would price it — so a gain too small to show is read as no gain.
-        /// </summary>
-        private float ValueAtCondition(Antique antique, float perfectValue, float condition, NpcBehaviorProfile profile) =>
-            Core.Money.RoundToShilling(perfectValue * condition
-                * (1f + profile.ConditionPremium * Mathf.Max(0f, condition - 0.5f))
-                * (1f + SeasonalOutlook(antique.DefinitionId, profile)));
-
-        /// <summary>
-        /// What one workshop is worth for one antique: the value it is expected to add, less the fee,
-        /// the downside the profile fears and the upkeep, over the capital and weeks it ties up.
-        /// </summary>
-        private RestorationLeg EvaluateLeg(Antique antique, RestorationQuote quote, NpcBehaviorProfile profile, int delayWeeks)
-        {
-            var option = quote.Option;
-            float perfectValue = quote.StartCondition > 0f ? antique.CurrentPrice / quote.StartCondition : 0f;
-            if (perfectValue <= 0f) return default;
-
-            float averageFailure = Mathf.Max(quote.WorstCondition,
-                quote.StartCondition - (option.FailureLossMin + option.FailureLossMax) * 0.5f);
-
-            float valueNow = ValueAtCondition(antique, perfectValue, quote.StartCondition, profile);
-            float expected =
-                option.SuccessChance * ValueAtCondition(antique, perfectValue, quote.TargetCondition, profile) +
-                option.PartialChance * ValueAtCondition(antique, perfectValue, quote.PartialCondition, profile) +
-                option.FailureChance * ValueAtCondition(antique, perfectValue, averageFailure, profile);
-
-            expected -= (1f - profile.RiskTolerance) * option.FailureChance
-                        * Mathf.Max(0f, valueNow - ValueAtCondition(antique, perfectValue, quote.WorstCondition, profile));
-
-            int weeks = Mathf.Max(1, quote.DurationWeeks + Mathf.Max(0, delayWeeks));
-            float capital = quote.Cost + valueNow;
-            if (capital <= 0f) return default;
-
-            float weekly = (expected - valueNow - quote.Cost - weeks * MarginalUpkeepPerItem()) / (capital * weeks);
-            return new RestorationLeg(option, quote.Cost, quote.DurationWeeks, expected, weekly);
-        }
-
-        /// <summary>
-        /// Best workshop for an antique, by risk-adjusted return per pound per week. The cheap gates
-        /// run first so a quote is only built for workshops that could take the job.
-        /// </summary>
-        private RestorationLeg BestLegFor(Antique antique, NpcBehaviorProfile profile, bool owned, int delayWeeks, float barWeeklyReturn)
-        {
-            if (antique == null || _restorationManager == null || !profile.Restores) return default;
-            if (OpenRestorationCount() >= profile.MaxConcurrentRestorations) return default;
-
-            int reputation = Record.Reputation.Reputation;
-            RestorationLeg best = default;
-
-            foreach (var option in _restorationManager.Options)
-            {
-                if (option == null || option.RequiredReputation > reputation) continue;
-                if (option.TargetCondition <= antique.Condition + ConditionEpsilon) continue;
-
-                var quote = owned
-                    ? _restorationManager.Quote(this, antique, option)
-                    : _restorationManager.QuoteProspective(this, antique, option);
-                if (quote == null) continue;
-                if (owned && !quote.CanStart) continue;
-                if (quote.DurationWeeks > profile.MaxRestorationWeeks) continue;
-                if (!Core.Money.Covers(Inventory.Cash * profile.MaxRestorationShareOfCash, quote.Cost)) continue;
-                if (!PassesCashFloor(quote.Cost)) continue;
-
-                var leg = EvaluateLeg(antique, quote, profile, delayWeeks);
-                if (!leg.Exists || leg.WeeklyReturn <= 0f || leg.WeeklyReturn < barWeeklyReturn) continue;
-
-                if (!best.Exists || leg.WeeklyReturn > best.WeeklyReturn) best = leg;
-            }
-
-            return best;
-        }
-
-        /// <summary>Return per pound per week of buying a listing, restoring it and holding it to sell.</summary>
-        private float BuyAndRestoreWeeklyReturn(float buyCost, RestorationLeg leg, NpcBehaviorProfile profile)
-        {
-            int weeks = Mathf.Max(1, leg.Weeks + HoldWeeks(profile));
-            float capital = buyCost + leg.Fee;
-            if (capital <= 0f) return 0f;
-
-            return (leg.ExpectedValue - capital - weeks * MarginalUpkeepPerItem()) / (capital * weeks);
-        }
-
-        /// <summary>Return per pound per week of buying a listing and selling it on as it stands.</summary>
-        private float BuyAsIsWeeklyReturn(Antique listing, float cost, NpcBehaviorProfile profile) =>
-            cost > 0f ? BargainScore(listing, cost, profile) / HoldWeeks(profile) : 0f;
-
-        /// <summary>Highest condition any workshop this NPC may use can reach.</summary>
-        private float BestAchievableCondition()
-        {
-            if (_restorationManager == null) return 0f;
-
-            float best = 0f;
-            int reputation = Record.Reputation.Reputation;
-            foreach (var option in _restorationManager.Options)
-                if (option != null && option.RequiredReputation <= reputation)
-                    best = Mathf.Max(best, option.TargetCondition);
-
-            return best;
-        }
-
-        /// <summary>
-        /// A listing the NPC would buy in order to restore: below its condition floor is allowed when
-        /// a workshop can bring it back over.
-        /// </summary>
-        private bool CanConsiderForRestoration(Antique listing, NpcBehaviorProfile profile)
-        {
-            if (listing == null || Inventory.Owns(listing.Id)) return false;
-            if (listing.Condition >= profile.MinConditionToBuy) return true;
-            return BestAchievableCondition() >= profile.MinConditionToBuy;
-        }
-
-        /// <summary>Chance a finished restoration leaves the antique meeting a contract's requirement.</summary>
-        private static float RestorationConfidence(ContractRequirement requirement, Antique antique, RestorationQuote quote)
-        {
-            var option = quote.Option;
-            float confidence = 0f;
-
-            if (requirement.IsSatisfiedAt(antique, quote.TargetCondition)) confidence += option.SuccessChance;
-            if (requirement.IsSatisfiedAt(antique, quote.PartialCondition)) confidence += option.PartialChance;
-            if (requirement.IsSatisfiedAt(antique, quote.WorstCondition)) confidence += option.FailureChance;
-
-            return confidence;
-        }
-
-        /// <summary>How sure of the outcome the profile has to be before it restores for a contract.</summary>
-        private static float RequiredConfidence(NpcBehaviorProfile profile) =>
-            Mathf.Lerp(0.95f, 0.60f, profile.RiskTolerance);
-
-        /// <summary>
-        /// Cheapest workshop that would bring an antique up to a contract's requirement, in time from
-        /// <paramref name="fromWeek"/> and with enough confidence for the profile. Null if none would.
-        /// </summary>
-        private RestorationQuote BestContractQuote(Contract contract, Antique antique, int fromWeek, NpcBehaviorProfile profile, bool owned)
-        {
-            if (_restorationManager == null || !profile.Restores || !profile.RestoresForContracts) return null;
-            if (OpenRestorationCount() >= profile.MaxConcurrentRestorations) return null;
-
-            int latestArrival = LatestUsefulArrivalWeek(contract);
-            int reputation = Record.Reputation.Reputation;
-            float required = RequiredConfidence(profile);
-            RestorationQuote best = null;
-
-            foreach (var option in _restorationManager.Options)
-            {
-                if (option == null || option.RequiredReputation > reputation) continue;
-                if (option.TargetCondition <= antique.Condition + ConditionEpsilon) continue;
-
-                var quote = owned
-                    ? _restorationManager.Quote(this, antique, option)
-                    : _restorationManager.QuoteProspective(this, antique, option);
-                if (quote == null) continue;
-                if (owned && !quote.CanStart) continue;
-                if (quote.DurationWeeks > profile.MaxRestorationWeeks) continue;
-
-                // A failure leaves the slot empty, so the work has to finish with time to find a replacement.
-                if (fromWeek + quote.DurationWeeks + profile.ContractPanicWeeks > latestArrival) continue;
-                if (!Core.Money.Covers(Inventory.Cash * profile.MaxRestorationShareOfCash, quote.Cost)) continue;
-                if (RestorationConfidence(contract.Requirement, antique, quote) < required) continue;
-
-                if (best == null || quote.Cost < best.Cost) best = quote;
-            }
-
-            return best;
-        }
-
         // ---------------------------------------------------------------- non-tick actions
 
         private void RunObligations(int week, NpcBehaviorProfile profile)
@@ -657,8 +621,6 @@ namespace AntiqueTradingSimulator.Agents
             ReserveMatchingHoldings();
             DropUnfullfillableOpenContracts(week, profile);
             FulfillReadyContracts(week);
-            RunStopLoss(profile);
-            ReviseStaleListings(week, profile);
         }
 
         private void DropInactiveContracts()
@@ -680,13 +642,6 @@ namespace AntiqueTradingSimulator.Agents
                 Inventory.ReleaseAllReservationsForContract(contractId);
                 Inventory.ReleaseCommittedContract(contractId);
             }
-        }
-
-        private void DropExpiredReactions(int week)
-        {
-            for (int i = _pendingReactions.Count - 1; i >= 0; i--)
-                if (week > _pendingReactions[i].ReactionWeek + NewsActionWindowWeeks)
-                    _pendingReactions.RemoveAt(i);
         }
 
         /// <summary>
@@ -818,283 +773,646 @@ namespace AntiqueTradingSimulator.Agents
             Inventory.ReleaseAllReservationsForContract(hopeless.ContractId);
             Inventory.ReleaseCommittedContract(hopeless.ContractId);
             Record.ContractFailed(hopeless, week);
+            Diagnostics.Telemetry.ContractFailed(Id, hopeless);
         }
 
-        private void RunStopLoss(NpcBehaviorProfile profile)
-        {
-            if (profile.NeverSells || profile.StopLossMultiplier <= 0f) return;
-
-            string victim = null;
-            float paid = 0f;
-
-            foreach (var pair in Inventory.Holdings)
-            {
-                var holding = pair.Value;
-                if (holding.IsReservedForContract || holding.IsListedForSale) continue;
-                if (holding.IsInTransit || holding.IsInRestoration) continue;
-                if (!_plans.TryGetValue(holding.Id, out var plan)) continue;
-                if (plan.Purpose != PlanPurpose.Resale || plan.HasRestorationLeg) continue;
-                // A trend follower judges the value it expects once a falling trend has run on: panic spreads.
-                float expected = holding.CurrentPrice * (1f + Mathf.Min(0f, TrendOutlook(holding.DefinitionId, profile)));
-                if (expected >= plan.CostBasis * profile.StopLossMultiplier) continue;
-
-                victim = holding.Id;
-                paid = plan.CostBasis;
-                break;
-            }
-
-            if (victim == null) return;
-
-            var sold = Inventory.GetHolding(victim);
-            Debug.Log($"{TraderName} panic sells {sold?.Name}: worth {Core.Money.Format(sold?.CurrentPrice ?? 0f)}, paid {Core.Money.Format(paid)}.");
-            if (SellListing(victim)) _plans.Remove(victim);
-        }
-
-        /// <summary>Withdraws one of its own listings that has sat unsold past RelistAfterWeeks.</summary>
-        private void WithdrawStaleListings(int week, NpcBehaviorProfile profile)
-        {
-            if (!profile.ListsOnMarket) return;
-
-            string stale = null;
-            foreach (var pair in Inventory.Holdings)
-            {
-                var holding = pair.Value;
-                if (!holding.IsListedForSale) continue;
-                if (holding.MarketListedOnWeek < 0) continue;
-                if (week - holding.MarketListedOnWeek < Mathf.Max(1, profile.RelistAfterWeeks)) continue;
-
-                stale = holding.Id;
-                break;
-            }
-
-            if (stale != null) Inventory.CancelListing(_economyManager.Market, stale);
-        }
-
-        private float MinListingMultiplierFor(NpcBehaviorProfile profile)
-        {
-            float feeRate = Mathf.Clamp01(Inventory.Modifiers.ListingFeeRate);
-            float breakEven = feeRate < 1f ? 1f / (1f - feeRate) : 1f;
-            return Mathf.Max(Mathf.Max(1f, profile.MinListingMultiplier), breakEven);
-        }
-
-        private void ReviseStaleListings(int week, NpcBehaviorProfile profile)
+        /// <summary>
+        /// Walks every listing's asking price one step down its patience curve, and withdraws one
+        /// that has sat past its relist window at its reservation price. Once a week.
+        /// </summary>
+        private void RepriceListings(int week, NpcBehaviorProfile profile)
         {
             if (!profile.ListsOnMarket) return;
             if (_lastListingRevisionWeek == week) return;
             _lastListingRevisionWeek = week;
 
-            float cut = Mathf.Clamp01(profile.ListingPriceCutPerWeek);
-            int relistAfter = Mathf.Max(1, profile.RelistAfterWeeks);
+            var market = _economyManager.Market;
+            if (market == null) return;
 
+            int relistAfter = Mathf.Max(1, profile.RelistAfterWeeks);
             string stale = null;
+
             foreach (var pair in Inventory.Holdings)
             {
                 var holding = pair.Value;
-                if (!holding.IsListedForSale) continue;
-                if (holding.MarketListedOnWeek < 0) continue;
-                if (week - holding.MarketListedOnWeek < 1) continue;
+                if (!holding.IsListedForSale || holding.MarketListedOnWeek < 0) continue;
 
-                if (cut > 0f)
+                int weeksListed = week - holding.MarketListedOnWeek;
+                if (weeksListed < 1) continue;
+
+                float worth = TraderValuation.Worth(holding, market, WorldView, profile, PricingHorizonWeeks);
+                float ask = TraderValuation.AskFor(holding, PlanFor(holding.Id), weeksListed, worth,
+                    Inventory, market, profile, CollectorSettings);
+
+                if (ask > 0f && ask < holding.AskingPrice - 0.01f &&
+                    Inventory.RepriceListing(market, holding.Id, ask))
                 {
-                    float floor = holding.CurrentPrice * MinListingMultiplierFor(profile);
-                    float marked = Core.Money.RoundToShilling(Mathf.Max(floor, holding.AskingPrice * (1f - cut)));
-
-                    if (marked < holding.AskingPrice - 0.01f)
-                    {
-                        if (Inventory.RepriceListing(_economyManager.Market, holding.Id, marked))
-                        {
-                            Debug.Log($"{TraderName} marked {holding.Name} down to {Core.Money.Format(marked)} " +
-                                      $"(value {Core.Money.Format(holding.CurrentPrice)}), listed {week - holding.MarketListedOnWeek} weeks.");
-                            return;
-                        }
-                    }
+                    Debug.Log($"{TraderName} priced {holding.Name} at {Core.Money.Format(ask)} " +
+                              $"(worth {Core.Money.Format(worth)}), listed {weeksListed} weeks.");
+                    continue;
                 }
 
-                if (stale == null && week - holding.MarketListedOnWeek >= relistAfter) stale = holding.Id;
+                if (stale == null && weeksListed >= relistAfter) stale = holding.Id;
             }
 
-            if (stale != null) Inventory.CancelListing(_economyManager.Market, stale);
+            if (stale != null) Inventory.CancelListing(market, stale);
         }
 
-        // ---------------------------------------------------------------- plan tick actions
+        // ---------------------------------------------------------------- the week's intentions
 
         /// <summary>
-        /// Carries out the next step of a plan already committed to: starting a restoration costed
-        /// when the antique was acquired, or listing and then dumping stock into a planted rumour.
+        /// Settles what the trader means to do this week, with every candidate in view at once, so
+        /// a slot carries out a decision instead of making one.
         /// </summary>
-        private bool TierExecutePlans(int week, NpcBehaviorProfile profile)
+        private void BuildAgenda(int week, NpcBehaviorProfile profile)
         {
-            if (_plans.Count == 0) return false;
+            // The outgoing agenda is kept before it goes, because the diagnostics read it after
+            // Review has already run.
+            _spentAgenda.Clear();
+            _spentAgenda.AddRange(_agenda.Items);
+            _agenda.Clear();
+            _agenda.SetIntentOrder(profile.IntentOrder);
 
-            _planScratch.Clear();
-            _planScratch.AddRange(_plans.Keys);
+            if (HasUrgentContract(week, profile))
+                _agenda.Add(Intent.FillContract, null, _weekBudget, week, 100f, "a contract is running out of time");
 
-            for (int i = 0; i < _planScratch.Count; i++)
+            if (HasPlanStep(week))
+                _agenda.Add(Intent.ExecutePlan, null, _weekBudget, week, 90f, "a planned step is due");
+
+            _cashShortfall = CashShortfall();
+            if (_cashShortfall > 0f)
+                _agenda.Add(Intent.RaiseCash, null, 0f, week, 80f,
+                    $"short {Core.Money.Format(_cashShortfall)} of committed costs");
+
+            if (Inventory.IsOverCapacity)
+                _agenda.Add(Intent.FreeSpace, null, 0f, week, 70f,
+                    $"warehouse over capacity ({Inventory.UsedSlots}/{Inventory.Capacity})");
+
+            AddExitItems(week, profile);
+
+            if (profile.TakesContracts)
+                _agenda.Add(Intent.TakeContract, null, _weekBudget, week, 10f, "looking at the contract board");
+
+            AddPositionItems(week, profile);
+
+            if (_bargainBudget > 0f)
+                _agenda.Add(Intent.TakeBargain, null, _bargainBudget, week, 1f, "looking for a bargain");
+
+            if (profile.Restores && _restorationBudget > 0f)
+                _agenda.Add(Intent.SendToWorkshop, null, _restorationBudget, week, 1f, "looking for restoration work");
+
+            if (WantsMoreSpace(profile))
+                _agenda.Add(Intent.Invest, null, _weekBudget, week, 0.5f, "the warehouse is nearly full");
+
+            if (_mayPlantRumour)
+                _agenda.Add(Intent.PlantRumour, null, _weekBudget, week, 0.5f, "a rumour may pay for itself");
+
+            _agenda.Sort();
+        }
+
+        /// <summary>One exit item per holding the trader has a reason to be rid of.</summary>
+        private void AddExitItems(int week, NpcBehaviorProfile profile)
+        {
+            if (profile.NeverSells || _economyManager.Market == null) return;
+
+            _exitCandidates.Clear();
+
+            foreach (var pair in Inventory.Holdings)
             {
-                string antiqueId = _planScratch[i];
-                var plan = PlanFor(antiqueId);
-                var antique = Inventory.GetHolding(antiqueId);
-                if (plan == null || antique == null) continue;
+                var holding = pair.Value;
+                if (holding.IsReservedForContract || holding.IsInTransit || holding.IsInRestoration) continue;
 
-                if (plan.HasRestorationLeg && StartPlannedRestoration(antique, plan, profile)) return true;
-                if (plan.Purpose == PlanPurpose.RumourExit && RunRumourExitStep(antique, plan, week, profile)) return true;
+                var plan = PlanFor(holding.Id);
+                if (plan == null || plan.HasRestorationLeg) continue;
+                if (plan.Purpose == PlanPurpose.Contract) continue;
+
+                var reason = ReasonToSell(holding, plan, week, profile);
+
+                // Back above its stop, so the distress clock is cleared and starts again from
+                // scratch if the value falls back under.
+                if (reason != DisposalReason.StopLoss) plan.DistressSince = -1;
+
+                if (reason == DisposalReason.None) continue;
+
+                _agenda.Add(Intent.ExitPosition, holding.Id, 0f, week, ExitWeightOf(reason),
+                    $"{holding.Name}: {RationaleFor(reason, holding, plan, week)}", reason);
+            }
+
+            _exitCandidates.Sort((a, b) =>
+            {
+                int byWeight = b.Weight.CompareTo(a.Weight);
+                return byWeight != 0 ? byWeight : string.CompareOrdinal(a.HoldingId, b.HoldingId);
+            });
+
+            //int cap = profile.MaxExitItemsPerWeek > 0 ? profile.MaxExitItemsPerWeek : _exitCandidates.Count;
+            int cap = int.MaxValue;
+            int taken = Mathf.Min(cap, _exitCandidates.Count);
+
+            for (int i = 0; i < taken; i++)
+            {
+                var candidate = _exitCandidates[i];
+                var holding = Inventory.GetHolding(candidate.HoldingId);
+                if (holding == null) continue;
+
+                _agenda.Add(Intent.ExitPosition, candidate.HoldingId, 0f, week, candidate.Weight,
+                    $"{candidate.Name}: {RationaleFor(candidate.Reason, holding, candidate.Plan, week)}",
+                    candidate.Reason);
+            }
+        }
+
+        /// <summary>
+        /// Why this holding should go, if it should. The first reason that applies wins, so a
+        /// thesis that has broken is acted on before one that has merely matured.
+        /// </summary>
+        private DisposalReason ReasonToSell(Antique holding, Position plan, int week, NpcBehaviorProfile profile)
+        {
+            float value = holding.CurrentPrice;
+
+            if (plan.HasThesis)
+            {
+                if (ThesisBroken(plan, holding, profile)) return DisposalReason.ThesisInvalidated;
+
+                if (plan.StopPrice > 0f && value < plan.StopPrice) return DisposalReason.StopLoss;
+
+                if (plan.TargetPrice > 0f && value >= plan.TargetPrice) return DisposalReason.TargetReached;
+
+                // A fade that is a hard deadline (a planted rumour's debunk) will not wait for a
+                // buyer, so it dumps; an estimated fade only means it is time to be listed.
+                if (plan.DumpAfterWeek > 0 && week >= plan.DumpAfterWeek) return DisposalReason.RumourDump;
+
+                // Past the peak the move is as good as it gets, so the piece goes on offer at what
+                // the thesis says it is worth rather than waiting for the fade.
+                bool mayOffer = plan.DumpAfterWeek > 0 ? profile.ListsIntoOwnRumour : profile.ListsOnMarket;
+                if (mayOffer && plan.ExpectedPeakWeek > 0 && week >= plan.ExpectedPeakWeek)
+                    return DisposalReason.TargetReached;
+
+                int lead = Mathf.Max(0, profile.ExitLeadWeeks);
+                if (week >= plan.ExpectedFadeWeek - lead) return DisposalReason.FadeApproaching;
+
+                return DisposalReason.None;
+            }
+
+            int held = week - plan.AcquiredWeek;
+
+            if (profile.StopLossMultiplier > 0f && plan.CostBasis > 0f)
+            {
+                float expected = value * (1f + Mathf.Min(0f, TrendOutlook(holding.DefinitionId, profile)));
+                if (expected < plan.CostBasis * profile.StopLossMultiplier) return DisposalReason.StopLoss;
+            }
+
+            if (held < profile.MinHoldingWeeksBeforeSell) return DisposalReason.None;
+
+            var outlook = WorldView != null
+                ? WorldView.OutlookFor(holding.DefinitionId, HoldWeeks(profile), profile)
+                : Outlook.None;
+
+            // A believed fall is worth getting ahead of, whatever the piece has made so far.
+            if (outlook.Conviction <= -BadNewsThreshold) return DisposalReason.BadNews;
+
+            bool patient = profile.PatientSellAfterWeeks > 0 && held >= profile.PatientSellAfterWeeks;
+            float target = patient
+                ? Mathf.Min(profile.PatientProfitMultiplier, profile.ProfitTargetMultiplier)
+                : profile.ProfitTargetMultiplier;
+
+            // A believed rise is worth waiting for, unless patience has already run out.
+            if (outlook.Conviction >= GoodNewsThreshold && !patient) return DisposalReason.None;
+
+            // The fee comes out of the sale, so the target is measured on what would be left.
+            if (Inventory.Modifiers.ListingProceeds(value) >= plan.CostBasis * target)
+                return DisposalReason.TargetReached;
+
+            if (patient) return DisposalReason.Patience;
+
+            return DisposalReason.None;
+        }
+
+        /// <summary>True once the news a thesis rested on is gone or has turned against it.</summary>
+        private bool ThesisBroken(Position plan, Antique holding, NpcBehaviorProfile profile)
+        {
+            if (WorldView == null) return true;
+
+            if (plan.BasedOnNewsIds != null)
+            {
+                bool anyHeld = false;
+                for (int i = 0; i < plan.BasedOnNewsIds.Length; i++)
+                    if (WorldView.Holds(plan.BasedOnNewsIds[i])) { anyHeld = true; break; }
+
+                if (!anyHeld) return true;
+            }
+
+            var outlook = WorldView.OutlookFor(holding.DefinitionId, HoldWeeks(profile), profile);
+            return outlook.Conviction * plan.EntryOutlook < 0f;
+        }
+
+        /// <summary>Obligations and broken theses are dealt with before matured ones.</summary>
+        private static float ExitWeightOf(DisposalReason reason) => reason switch
+        {
+            DisposalReason.CashNeed => 60f,
+            DisposalReason.RumourDump => 55f,
+            DisposalReason.ThesisInvalidated => 50f,
+            DisposalReason.StopLoss => 45f,
+            DisposalReason.BadNews => 40f,
+            DisposalReason.FadeApproaching => 35f,
+            DisposalReason.Capacity => 30f,
+            DisposalReason.TargetReached => 25f,
+            DisposalReason.Patience => 20f,
+            _ => 15f
+        };
+
+        private string RationaleFor(DisposalReason reason, Antique holding, Position plan, int week) => reason switch
+        {
+            DisposalReason.ThesisInvalidated => "the view it was bought on is gone",
+            DisposalReason.StopLoss => $"worth {Core.Money.Format(holding.CurrentPrice)} against {Core.Money.Format(plan.CostBasis)} paid",
+            DisposalReason.BadNews => "believed news says this is falling",
+            DisposalReason.FadeApproaching => $"the move it was bought for fades in week {plan.ExpectedFadeWeek}",
+            DisposalReason.TargetReached => $"reached {Core.Money.Format(holding.CurrentPrice)}",
+            DisposalReason.Patience => $"held {week - plan.AcquiredWeek} weeks",
+            DisposalReason.CashNeed => "cash is needed now",
+            DisposalReason.Capacity => "the warehouse is full",
+            _ => "time to move it on"
+        };
+
+        /// <summary>
+        /// One buying intention per antique type the trader's view says is cheap, sized by how much
+        /// of that view it is confident in and whether a purchase can arrive before the move peaks.
+        /// </summary>
+        private void AddPositionItems(int week, NpcBehaviorProfile profile)
+        {
+            if (WorldView == null || _speculationBudget <= 0f) return;
+
+            var market = _economyManager.Market;
+            if (market == null) return;
+
+            var listings = market.Listings;
+            _seenDefinitions.Clear();
+
+            for (int i = 0; i < listings.Count; i++)
+            {
+                var listing = listings[i];
+                if (listing == null || Inventory.Owns(listing.Id)) continue;
+                if (string.IsNullOrEmpty(listing.DefinitionId)) continue;
+                if (_seenDefinitions.Contains(listing.DefinitionId)) continue;
+                if (!IsInterestedIn(listing.Definition, profile)) continue;
+
+                var outlook = WorldView.OutlookFor(listing.DefinitionId, HoldWeeks(profile), profile);
+                if (outlook.Conviction < Mathf.Max(0.01f, profile.MinBargainScore)) continue;
+
+                // No point buying into a move that lands before the piece does.
+                int arrival = week + TransitWeeksFor(listing, NpcTransportOption);
+                if (outlook.PeakWeek > 0 && arrival > outlook.PeakWeek) continue;
+
+                _seenDefinitions.Add(listing.DefinitionId);
+
+                float share = Mathf.Clamp01(outlook.Conviction / Mathf.Max(0.01f, profile.FullConvictionAt));
+                float ceiling = _speculationBudget * share;
+                if (ceiling <= 0f) continue;
+
+                _agenda.Add(Intent.OpenPosition, listing.DefinitionId, ceiling, outlook.PeakWeek,
+                    outlook.Conviction,
+                    $"{listing.Definition.DisplayName}: {outlook.Supporting} source(s), " +
+                    $"{outlook.Expected:P0} expected, peaks week {outlook.PeakWeek}");
+            }
+        }
+
+        /// <summary>Cash the week's committed costs are short of, after the safety margin.</summary>
+        private float CashShortfall()
+        {
+            float needed = (_contractReserve + _planReserve) * ReserveSafetyMargin + WeeklyFixedCosts();
+            return Mathf.Max(0f, Core.Money.RoundToShilling(needed - Inventory.Cash));
+        }
+
+        /// <summary>The collector rules this trader prices against, or null when the economy is not set up.</summary>
+        private Market.CollectorDemandSettings CollectorSettings =>
+            _economyManager != null ? _economyManager.CollectorSettings : null;
+
+        /// <summary>What the trader owes every week whatever it trades.</summary>
+        private float WeeklyFixedCosts()
+        {
+            var warehouse = Inventory.Warehouse;
+            return warehouse != null ? warehouse.CalculateWeeklyUpkeep(Inventory.UsedSlots) : 0f;
+        }
+
+        private bool HasUrgentContract(int week, NpcBehaviorProfile profile)
+        {
+            if (_contractManager == null) return false;
+
+            foreach (var contractId in Inventory.CommittedContractIds)
+            {
+                var contract = _contractManager.GetById(contractId);
+                if (contract == null || contract.Status != ContractStatus.Active) continue;
+                if (MissingFor(contract) <= 0) continue;
+                if (UrgencyOf(contract, week, profile) != ContractUrgency.Normal) return true;
             }
 
             return false;
         }
 
-        /// <summary>
-        /// Re-quotes a plan's restoration at today's prices and starts it, or clears the leg when it
-        /// no longer pays. The fee joins the antique's cost basis so later sales price it in.
-        /// </summary>
-        private bool StartPlannedRestoration(Antique antique, Plan plan, NpcBehaviorProfile profile)
+        private bool HasPlanStep(int week)
         {
-            if (_restorationManager == null)
+            foreach (var pair in _plans)
             {
-                plan.ClearRestorationLeg();
-                return false;
+                var plan = pair.Value;
+                if (plan.HasRestorationLeg && !IsRestoring(pair.Key)) return true;
             }
 
-            if (IsRestoring(antique.Id)) return false;
-            if (!antique.IsAvailable || antique.IsListedForSale || antique.IsReservedForContract) return false;
-
-            var option = _restorationManager.Settings.Get(plan.RestorationOptionId);
-            var quote = option != null ? _restorationManager.Quote(this, antique, option) : null;
-
-            bool viable = quote != null && quote.CanStart && PassesCashFloor(quote.Cost);
-
-            if (viable)
-                viable = plan.Purpose == PlanPurpose.Contract
-                    ? RestorationStillServesContract(antique, plan, quote, profile)
-                    : ClearsResaleBar(EvaluateLeg(antique, quote, profile, 0), profile);
-
-            if (!viable)
-            {
-                plan.ClearRestorationLeg();
-                _planReserve = CalculatePlanReserve();
-                return false;
-            }
-
-            if (!_restorationManager.StartRestoration(this, antique, option.Id))
-            {
-                plan.ClearRestorationLeg();
-                _planReserve = CalculatePlanReserve();
-                return false;
-            }
-
-            plan.CostBasis = Core.Money.RoundToShilling(plan.CostBasis + quote.Cost);
-            _planReserve = CalculatePlanReserve();
-            Debug.Log($"{TraderName} sent {antique.Name} to {option.DisplayName} for {Core.Money.Format(quote.Cost)} ({plan.Purpose}).");
-            return true;
+            return false;
         }
 
-        /// <summary>Whether a leg is worth paying for on its own merits, with no contract behind it.</summary>
-        private bool ClearsResaleBar(RestorationLeg leg, NpcBehaviorProfile profile) =>
-            leg.Exists && leg.WeeklyReturn > 0f
-            && leg.WeeklyReturn >= TargetWeeklyReturn(profile) * profile.RestorationHurdle;
-
-        /// <summary>True while the plan's contract is still live and the work would still land in time.</summary>
-        private bool RestorationStillServesContract(Antique antique, Plan plan, RestorationQuote quote, NpcBehaviorProfile profile)
+        private bool WantsMoreSpace(NpcBehaviorProfile profile)
         {
-            var contract = _contractManager != null ? _contractManager.GetById(plan.ContractId) : null;
-            if (contract == null || contract.Status != ContractStatus.Active) return false;
-            if (CurrentWeek + quote.DurationWeeks + profile.ContractPanicWeeks > LatestUsefulArrivalWeek(contract)) return false;
+            var warehouse = Inventory.Warehouse;
+            if (warehouse == null || !warehouse.CanUpgradeCapacity) return false;
+            if (Inventory.FreeSlots > 1) return false;
 
-            return RestorationConfidence(contract.Requirement, antique, quote) >= RequiredConfidence(profile);
+            float cost = warehouse.NextCapacityUpgradeCost;
+            return cost > 0f && Core.Money.Covers(_weekBudget, cost) && PassesCashFloor(cost);
         }
 
-        /// <summary>
-        /// Lists a rumour-scope holding at the exit price while the pump runs, then cancels and sells
-        /// to the market from the plan's dump week.
-        /// </summary>
-        private bool RunRumourExitStep(Antique antique, Plan plan, int week, NpcBehaviorProfile profile)
-        {
-            if (profile.NeverSells) return false;
-            if (antique.IsReservedForContract || antique.IsInTransit || antique.IsInRestoration) return false;
+        // ---------------------------------------------------------------- spending a slot
 
-            if (week >= plan.DumpAfterWeek)
-            {
-                if (antique.IsListedForSale)
-                {
-                    // A standing tag that still nets more than the market pays is left to run.
-                    if (Inventory.Modifiers.ListingProceeds(antique.AskingPrice) > antique.CurrentPrice) return false;
-                    Inventory.CancelListing(_economyManager.Market, antique.Id);
-                }
-
-                if (!SellListing(antique.Id)) return false;
-
-                _plans.Remove(antique.Id);
-                Debug.Log($"{TraderName} sold {antique.Name} to the market, into the rumour it planted.");
-                return true;
-            }
-
-            if (!profile.ListsIntoOwnRumour || !profile.ListsOnMarket) return false;
-            if (plan.ExitAskingPrice <= 0f) return false;
-            if (antique.IsListedForSale && antique.AskingPrice >= plan.ExitAskingPrice) return false;
-            if (!antique.IsAvailable) return false;
-
-            if (antique.IsListedForSale) Inventory.CancelListing(_economyManager.Market, antique.Id);
-            if (!Inventory.ListForSale(_economyManager.Market, antique.Id, plan.ExitAskingPrice, week)) return false;
-
-            Debug.Log($"{TraderName} listed {antique.Name} at {Core.Money.Format(plan.ExitAskingPrice)} into its own rumour.");
-            return true;
-        }
-
-        /// <summary>A finished restoration ends the leg; the plan's remaining purpose runs from the next slot.</summary>
-        private void HandleRestorationCompleted(RestorationRecord record)
-        {
-            if (record == null || !Inventory.Owns(record.AntiqueId)) return;
-
-            var plan = PlanFor(record.AntiqueId);
-            if (plan == null) return;
-
-            plan.ClearRestorationLeg();
-            _planReserve = CalculatePlanReserve();
-        }
-
-        // ---------------------------------------------------------------- tick action priority ladder
-        private void RunOneBudgetedAction(int week, NpcBehaviorProfile profile)
+        private void RunOneBudgetedAction(int week, int tick, NpcBehaviorProfile profile)
         {
             Diagnostics.Telemetry.NpcActionBegin(this);
-            string tier = RunOneBudgetedActionCore(week, profile);
-            Diagnostics.Telemetry.NpcActionEnd(this, week, tier);
+            var item = RunOneBudgetedActionCore(week, tick, profile);
+            Diagnostics.Telemetry.NpcActionEnd(this, week, item);
         }
-        private string RunOneBudgetedActionCore(int week, NpcBehaviorProfile profile)
+
+        /// <summary>
+        /// Takes the next intention off the week's agenda and carries it out. Items that can no
+        /// longer be acted on are retired with the reason, and the slot moves to the next one.
+        /// </summary>
+        private AgendaItem RunOneBudgetedActionCore(int week, int tick, NpcBehaviorProfile profile)
         {
-            if (TierContractRescue(week, profile)) return nameof(TierContractRescue);
-            Diagnostics.Telemetry.TierDeclined(this, nameof(TierContractRescue));
+            while (true)
+            {
+                var item = _agenda.NextFor(week);
+                if (item == null) return null;
 
-            if (TierExecutePlans(week, profile)) return nameof(TierExecutePlans);
-            Diagnostics.Telemetry.TierDeclined(this, nameof(TierExecutePlans));
+                if (!Execute(item, week, profile))
+                {
+                    Diagnostics.Telemetry.TierDeclined(this, item.Intent.ToString());
+                    _agenda.Retire(item, false, item.SkippedReason ?? "nothing to act on");
+                    continue;
+                }
 
-            if (TierRumourExit(week, profile)) return nameof(TierRumourExit);
-            Diagnostics.Telemetry.TierDeclined(this, nameof(TierRumourExit));
+                _agenda.Retire(item, true, tick: tick);
+                return item;
+            }
+        }
 
-            if (TierContractWork(week, profile)) return nameof(TierContractWork);
-            Diagnostics.Telemetry.TierDeclined(this, nameof(TierContractWork));
+        /// <summary>Carries out one intention. False means it could not be done this week.</summary>
+        private bool Execute(AgendaItem item, int week, NpcBehaviorProfile profile)
+        {
+            switch (item.Intent)
+            {
+                case Intent.FillContract:
+                    if (WorkOnContracts(week, profile, urgentOnly: true)) return true;
+                    if (_contractSlotsUsed >= ContractSlotsAllowed(profile))
+                    {
+                        item.SkippedReason = "contract slots spent";
+                        return false;
+                    }
+                    return WorkOnContracts(week, profile, urgentOnly: false);
 
-            if (TierTakeContract(week, profile)) return nameof(TierTakeContract);
-            Diagnostics.Telemetry.TierDeclined(this, nameof(TierTakeContract));
+                case Intent.ExecutePlan:
+                    return TierExecutePlans(week, profile);
 
-            if (TierDamageControl(week, profile)) return nameof(TierDamageControl);
-            Diagnostics.Telemetry.TierDeclined(this, nameof(TierDamageControl));
+                case Intent.RaiseCash:
+                    return RaiseCash(item, week, profile);
 
-            if (TierNewsBuy(week, profile)) return nameof(TierNewsBuy);
-            Diagnostics.Telemetry.TierDeclined(this, nameof(TierNewsBuy));
+                case Intent.FreeSpace:
+                    return FreeSpace(item, week, profile);
 
-            if (TierReviewHoldings(week, profile)) return nameof(TierReviewHoldings);
-            Diagnostics.Telemetry.TierDeclined(this, nameof(TierReviewHoldings));
+                case Intent.ExitPosition:
+                    return ExitPosition(item, week, profile);
 
-            if (TierPlantRumour(week, profile)) return nameof(TierPlantRumour);
-            Diagnostics.Telemetry.TierDeclined(this, nameof(TierPlantRumour));
+                case Intent.TakeContract:
+                    return TierTakeContract(week, profile);
 
-            if (TierRestoreStock(week, profile)) return nameof(TierRestoreStock);
-            Diagnostics.Telemetry.TierDeclined(this, nameof(TierRestoreStock));
+                case Intent.OpenPosition:
+                    return OpenPosition(item, week, profile);
 
-            if (TierBrowseMarket(week, profile)) return nameof(TierBrowseMarket);
-            Diagnostics.Telemetry.TierDeclined(this, nameof(TierBrowseMarket));
+                case Intent.TakeBargain:
+                    return TierBrowseMarket(week, profile);
 
-            return null;
+                case Intent.SendToWorkshop:
+                    return TierRestoreStock(week, profile);
+
+                case Intent.Invest:
+                    return Invest(item, profile);
+
+                case Intent.PlantRumour:
+                    return TierPlantRumour(week, profile);
+
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Sells to the market until the shortfall is covered, cheapest holding first. The only
+        /// route to an instant sale that is not already a lost cause.
+        /// </summary>
+        private bool RaiseCash(AgendaItem item, int week, NpcBehaviorProfile profile)
+        {
+            if (profile.NeverSells) { item.SkippedReason = "profile never sells"; return false; }
+
+            float shortfall = CashShortfall();
+            if (shortfall <= 0f) { item.SkippedReason = "no longer short"; return false; }
+
+            string victim = BestLiquidation(shortfall, out string victimName);
+            if (victim == null) { item.SkippedReason = "nothing free to sell"; return false; }
+
+            float cashBefore = Inventory.Cash;
+            if (!DisposeOf(victim, DisposalReason.CashNeed, week, profile)) return false;
+
+            bool sold = Inventory.Cash > cashBefore;
+            Debug.Log(sold
+                ? $"{TraderName} sold {victimName} to the market, short {Core.Money.Format(shortfall)}."
+                : $"{TraderName} listed {victimName} to clear, short {Core.Money.Format(shortfall)}.");
+
+            if (sold && CashShortfall() > 0f)
+                _agenda.Add(Intent.RaiseCash, null, 0f, week, 80f, "still short of committed costs");
+
+            return true;
+        }
+
+
+        /// <summary>Lists the cheapest free holding to get back under the warehouse ceiling.</summary>
+        private bool FreeSpace(AgendaItem item, int week, NpcBehaviorProfile profile)
+        {
+            if (profile.NeverSells) { item.SkippedReason = "profile never sells"; return false; }
+            if (!Inventory.IsOverCapacity) { item.SkippedReason = "back within capacity"; return false; }
+
+            string victim = CheapestFreeHolding(out string victimName);
+            if (victim == null) { item.SkippedReason = "nothing free to move on"; return false; }
+
+            if (!DisposeOf(victim, DisposalReason.Capacity, week, profile)) return false;
+
+            Debug.Log($"{TraderName} moved {victimName} on: warehouse full ({Inventory.UsedSlots}/{Inventory.Capacity}).");
+            return true;
+        }
+
+        private bool ExitPosition(AgendaItem item, int week, NpcBehaviorProfile profile)
+        {
+            if (string.IsNullOrEmpty(item.TargetId) || !Inventory.Owns(item.TargetId))
+            {
+                item.SkippedReason = "no longer held";
+                return false;
+            }
+
+            return DisposeOf(item.TargetId, item.Reason, week, profile);
+        }
+
+        /// <summary>
+        /// Buys into a believed move, taking the best-returning listings of that type while the
+        /// item's ceiling covers another piece, so conviction sets the size of the position.
+        /// </summary>
+        private bool OpenPosition(AgendaItem item, int week, NpcBehaviorProfile profile)
+        {
+            var market = _economyManager.Market;
+            if (market == null || string.IsNullOrEmpty(item.TargetId)) return false;
+
+            float ceiling = Mathf.Min(BudgetFor(Intent.OpenPosition), item.BudgetCeiling);
+            if (ceiling <= 0f) { item.SkippedReason = "envelope spent"; return false; }
+
+            var outlook = WorldView.OutlookFor(item.TargetId, HoldWeeks(profile), profile);
+            if (outlook.Conviction <= 0f) { item.SkippedReason = "the view has gone"; return false; }
+
+            int bought = 0;
+            float spent = 0f;
+
+            while (bought < MaxPiecesPerPosition)
+            {
+                float envelope = ceiling - spent;
+                if (envelope <= 0f) break;
+
+                if (!BuyOnePosition(item, week, profile, market, outlook, envelope, out float paid)) break;
+
+                spent += paid;
+                bought++;
+            }
+
+            if (bought == 0)
+            {
+                item.SkippedReason ??= "nothing affordable of that type";
+                return false;
+            }
+
+            if (bought > 1)
+                Debug.Log($"{TraderName} took {bought} pieces into its view of {item.TargetId} " +
+                          $"for {Core.Money.Format(spent)} of a {Core.Money.Format(ceiling)} ceiling.");
+
+            return true;
+        }
+
+        /// <summary>
+        /// Buys the best-returning listing of the item's type that fits the envelope and writes the
+        /// thesis onto it. False when nothing left is worth buying.
+        /// </summary>
+        private bool BuyOnePosition(AgendaItem item, int week, NpcBehaviorProfile profile, Market.Market market,
+            Outlook outlook, float envelope, out float paid)
+        {
+            paid = 0f;
+
+            var listings = market.Listings;
+            int holdWeeks = HoldWeeks(profile);
+
+            Antique best = null;
+            float bestCost = 0f;
+            float bestReturn = 0f;
+            TransportOption bestOption = NpcTransportOption;
+
+            for (int i = 0; i < listings.Count; i++)
+            {
+                var listing = listings[i];
+                if (listing == null || listing.DefinitionId != item.TargetId) continue;
+                if (Inventory.Owns(listing.Id)) continue;
+                if (!CanConsider(listing, profile)) continue;
+
+                float worth = TraderValuation.Worth(listing, market, WorldView, profile, holdWeeks);
+
+                var shipping = ChooseTransportFor(listing, worth, holdWeeks);
+                float cost = shipping.TotalCost;
+                if (cost <= 0f || !Core.Money.Covers(envelope, cost) || !PassesCashFloor(cost)) continue;
+
+                float weekly = TraderValuation.WeeklyReturn(cost, worth, holdWeeks, MarginalUpkeepPerItem());
+                if (weekly <= 0f || weekly < bestReturn) continue;
+
+                best = listing;
+                bestCost = cost;
+                bestReturn = weekly;
+                bestOption = shipping.Option;
+            }
+
+            if (best == null)
+            {
+                item.SkippedReason ??= "nothing affordable of that type";
+                return false;
+            }
+
+            string name = best.Name;
+            if (!TryBuyForStock(best, week, bestCost, Intent.OpenPosition, bestOption)) return false;
+
+            RecordThesis(best.Id, outlook, bestCost, week, profile);
+            paid = bestCost;
+            Debug.Log($"{TraderName} bought {name} on its view of the market ({item.Rationale}).");
+            return true;
+        }
+
+        /// <summary>Writes the view that justified a purchase onto its position, with the prices that end it.</summary>
+        private void RecordThesis(string antiqueId, Outlook outlook, float cost, int week, NpcBehaviorProfile profile)
+        {
+            var plan = PlanFor(antiqueId);
+            if (plan == null) return;
+
+            plan.Purpose = PlanPurpose.NewsThesis;
+            plan.EntryOutlook = outlook.Expected;
+            plan.ExpectedPeakWeek = outlook.PeakWeek;
+            plan.ExpectedFadeWeek = outlook.FadeWeek > 0 ? outlook.FadeWeek : week + HoldWeeks(profile);
+            plan.TargetPrice = Core.Money.RoundToShilling(cost * (1f + Mathf.Max(0f, outlook.Conviction)));
+            plan.StopPrice = Core.Money.RoundToShilling(cost * StopShareOf(profile));
+            plan.BasedOnNewsIds = NewsIdsBehind(antiqueId, profile);
+        }
+
+        /// <summary>Where a thesis is wrong, as a share of what was paid.</summary>
+        private static float StopShareOf(NpcBehaviorProfile profile) =>
+            profile.StopLossMultiplier > 0f ? profile.StopLossMultiplier : 0.8f;
+
+        /// <summary>The news items currently behind a view of this antique's type.</summary>
+        private string[] NewsIdsBehind(string antiqueId, NpcBehaviorProfile profile)
+        {
+            var antique = Inventory.GetHolding(antiqueId);
+            if (antique == null || WorldView == null) return null;
+
+            var definition = antique.Definition;
+            if (definition == null) return null;
+
+            List<string> ids = null;
+            var beliefs = WorldView.Beliefs;
+
+            for (int i = 0; i < beliefs.Count; i++)
+            {
+                var belief = beliefs[i];
+                if (!TraderWorldView.Matches(definition, belief.Facet)) continue;
+                if (ids != null && ids.Contains(belief.NewsId)) continue;
+
+                (ids ??= new List<string>()).Add(belief.NewsId);
+            }
+
+            return ids?.ToArray();
+        }
+
+        private bool Invest(AgendaItem item, NpcBehaviorProfile profile)
+        {
+            if (!WantsMoreSpace(profile)) { item.SkippedReason = "no longer worth it"; return false; }
+
+            float cost = Inventory.Warehouse.NextCapacityUpgradeCost;
+            if (!Inventory.TryUpgradeWarehouseCapacity()) return false;
+
+            SpendFrom(Intent.Invest, cost);
+            Debug.Log($"{TraderName} upgraded its warehouse to {Inventory.Capacity} slots.");
+            return true;
         }
 
         private int ContractSlotsAllowed(NpcBehaviorProfile profile)
@@ -1103,1132 +1421,15 @@ namespace AntiqueTradingSimulator.Agents
             return Mathf.Max(1, Mathf.CeilToInt(full * profile.ContractSlotShare));
         }
 
-        // ---------------------------------------------------------------- contract tick actions
-
-        private bool TierContractRescue(int week, NpcBehaviorProfile profile) =>
-            WorkOnContracts(week, profile, urgentOnly: true);
-
-        private bool TierContractWork(int week, NpcBehaviorProfile profile)
-        {
-            if (_contractSlotsUsed >= ContractSlotsAllowed(profile)) return false;
-            return WorkOnContracts(week, profile, urgentOnly: false);
-        }
-
-        private bool WorkOnContracts(int week, NpcBehaviorProfile profile, bool urgentOnly)
-        {
-            if (_contractManager == null) return false;
-
-            CollectActiveContracts(week, profile);
-            if (_contractScratch.Count == 0) return false;
-
-            foreach (var contract in _contractScratch)
-            {
-                int missing = MissingFor(contract);
-                if (missing <= 0) continue;
-
-                var urgency = UrgencyOf(contract, week, profile);
-                if (urgentOnly && urgency == ContractUrgency.Normal) continue;
-                if (!urgentOnly && urgency != ContractUrgency.Normal) continue;
-
-                var offer = BestOfferFor(contract, week, profile, urgency);
-
-                // Restoring stock already in the warehouse costs only the fee plus the resale value given up.
-                if (PlanStockRestoration(contract, week, profile, offer))
-                {
-                    if (!urgentOnly) _contractSlotsUsed++;
-                    return true;
-                }
-
-                if (offer.Listing == null) continue;
-
-                float cost = offer.Cost;
-                if (!Core.Money.Covers(Inventory.Cash, cost)) continue;
-
-                if (!BuyListing(offer.Listing.Id, offer.Option)) continue;
-
-                RecordPlan(offer.Listing.Id, offer.Listing.PurchasePrice, week, PlanPurpose.Contract, contract.ContractId);
-
-                if (offer.NeedsRestoration)
-                    AttachRestorationLeg(offer.Listing.Id, offer.RestorationOptionId, offer.RestorationFee,
-                        LatestUsefulArrivalWeek(contract) - offer.RestorationWeeks);
-                else
-                    Inventory.ReserveForContract(offer.Listing.Id, contract.ContractId);
-
-                _contractReserve = CalculateContractReserve();
-                if (!urgentOnly) _contractSlotsUsed++;
-
-                Debug.Log($"{TraderName} bought {offer.Listing.Name} for contract {contract.ContractId} ({urgency}, {offer.Option} transport, ready week {offer.ArrivalWeek}).");
-                return true;
-            }
-
-            return false;
-        }
-
-        /// <summary>
-        /// Pledges the cheapest held antique a workshop could bring up to a contract's requirement in
-        /// time, when that beats buying one. TierExecutePlans starts the work.
-        /// </summary>
-        private bool PlanStockRestoration(Contract contract, int week, NpcBehaviorProfile profile, Offer offer)
-        {
-            if (_restorationManager == null || !profile.Restores || !profile.RestoresForContracts) return false;
-
-            float buyCost = offer.Listing != null ? offer.Cost : float.MaxValue;
-
-            Antique chosen = null;
-            RestorationQuote chosenQuote = null;
-            float chosenCost = buyCost;
-
-            foreach (var pair in Inventory.Holdings)
-            {
-                var holding = pair.Value;
-                if (holding == null || !holding.IsAvailable) continue;
-                if (holding.IsReservedForContract || holding.IsListedForSale) continue;
-
-                var existing = PlanFor(holding.Id);
-                if (existing != null && (existing.HasRestorationLeg || existing.Purpose == PlanPurpose.RumourExit)) continue;
-                if (!contract.Requirement.MatchesAttributes(holding.Type, holding.Country, holding.Century)) continue;
-                if (contract.Requirement.IsSatisfiedBy(holding)) continue;
-
-                var quote = BestContractQuote(contract, holding, week, profile, owned: true);
-                if (quote == null) continue;
-
-                float cost = quote.Cost + holding.CurrentPrice;
-                if (cost >= chosenCost) continue;
-
-                chosen = holding;
-                chosenQuote = quote;
-                chosenCost = cost;
-            }
-
-            if (chosen == null) return false;
-
-            var plan = PlanForOrCreate(chosen, week);
-            plan.Purpose = PlanPurpose.Contract;
-            plan.ContractId = contract.ContractId;
-            AttachRestorationLeg(chosen.Id, chosenQuote.Option.Id, chosenQuote.Cost,
-                LatestUsefulArrivalWeek(contract) - chosenQuote.DurationWeeks);
-
-            Debug.Log($"{TraderName} will restore {chosen.Name} at {chosenQuote.Option.DisplayName} " +
-                      $"for contract {contract.ContractId} ({Core.Money.Format(chosenQuote.Cost)}).");
-            return true;
-        }
-
-        private void CollectActiveContracts(int week, NpcBehaviorProfile profile)
-        {
-            _contractScratch.Clear();
-            if (_contractManager == null) return;
-
-            foreach (var contractId in Inventory.CommittedContractIds)
-            {
-                var contract = _contractManager.GetById(contractId);
-                if (contract == null || contract.Status != ContractStatus.Active) continue;
-                _contractScratch.Add(contract);
-            }
-
-            // Tightest deadline first.
-            _contractScratch.Sort((a, b) => a.DeadlineWeek.CompareTo(b.DeadlineWeek));
-        }
-
-        private bool TierTakeContract(int week, NpcBehaviorProfile profile)
-        {
-            if (!profile.TakesContracts || _contractManager == null) return false;
-            return ConsiderNewContract(week, profile);
-        }
-
-        // ---------------------------------------------------------------- news tick actions
-
-        private bool TierDamageControl(int week, NpcBehaviorProfile profile)
-        {
-            if (profile.NeverSells) return false;
-
-            for (int i = _pendingReactions.Count - 1; i >= 0; i--)
-            {
-                var pending = _pendingReactions[i];
-                if (pending.ReactionWeek > week) continue;
-                if (SellOnNews(pending.News, week, profile)) return true;
-            }
-
-            return false;
-        }
-
-        /// <summary>
-        /// Sells into the rumour this NPC planted, while the price is still carrying the believers'
-        /// purchases. Nothing left to sell leaves the exit open for the next slot.
-        /// </summary>
-        private bool TierRumourExit(int week, NpcBehaviorProfile profile)
-        {
-            if (profile.NeverSells || _rumourExitWeek < 0) return false;
-            if (week < _rumourDumpWeek || week >= _rumourClaimWeek) return false;
-
-            return SellMatching(_rumourExitScope, fallingOnly: false, "into the rumour it planted");
-        }
-
-        /// <summary>
-        /// Plants a fake rumour to pump stock this NPC already holds, when one pays for itself
-        /// (NpcRumourPlanner). The spend comes out of its cash like any other purchase.
-        /// </summary>
-        private bool TierPlantRumour(int week, NpcBehaviorProfile profile)
-        {
-            if (!_mayPlantRumour) return false;
-
-            var mill = RumourMill.Current;
-            if (mill == null || !mill.CanPlant(this, week))
-            {
-                _mayPlantRumour = false;
-                return false;
-            }
-
-            _mayPlantRumour = false;
-
-            if (!NpcRumourPlanner.TryFindPlan(mill, this, week, out var plan)) return false;
-
-            if (plan.Spend > _weekBudget || !PassesCashFloor(plan.Spend)) return false;
-
-            if (!mill.PlantFor(this, plan)) return false;
-
-            _weekBudget = Mathf.Max(0f, _weekBudget - plan.Spend);
-            return true;
-        }
-
-
-        private bool TierNewsBuy(int week, NpcBehaviorProfile profile)
-        {
-            for (int i = _pendingReactions.Count - 1; i >= 0; i--)
-            {
-                var pending = _pendingReactions[i];
-                if (pending.ReactionWeek > week) continue;
-                if (BuyOnNews(pending.News, week, profile)) return true;
-            }
-
-            return false;
-        }
-
-        private bool SellOnNews(NewsItem news, int week, NpcBehaviorProfile profile) =>
-            SellMatching(news.NewsData, fallingOnly: true,
-                $"ahead of {news.Type} news from week {news.WeekPublished}");
-
-        /// <summary>
-        /// Sells the first free holding matching any of <paramref name="effects"/>. With
-        /// <paramref name="fallingOnly"/> only effects predicting a fall count (reacting to bad news);
-        /// without it every matching scope counts (selling into a rumour this NPC planted).
-        /// </summary>
-        private bool SellMatching(IReadOnlyList<NewsEventData> effects, bool fallingOnly, string reason)
-        {
-            if (effects == null) return false;
-
-            foreach (var effect in effects)
-            {
-                if (effect == null || effect.targetScope == TargetScope.Other) continue;
-                if (fallingOnly && effect.affectsPriceUp) continue;
-
-                string victim = null;
-                string victimName = null;
-                bool wasListed = false;
-
-                foreach (var pair in Inventory.Holdings)
-                {
-                    var holding = pair.Value;
-                    if (holding.IsReservedForContract || holding.IsInTransit || holding.IsInRestoration) continue;
-                    if (!MatchesScope(holding, effect)) continue;
-
-                    victim = holding.Id;
-                    victimName = holding.Name;
-                    wasListed = holding.IsListedForSale;
-                    break;
-                }
-
-                if (victim == null) continue;
-
-                if (wasListed) Inventory.CancelListing(_economyManager.Market, victim);
-
-                if (!SellListing(victim)) continue;
-
-                _plans.Remove(victim);
-                Debug.Log($"{TraderName} sold {victimName} {reason}.");
-                return true;
-            }
-
-            return false;
-        }
-
-        private bool BuyOnNews(NewsItem news, int week, NpcBehaviorProfile profile)
-        {
-            foreach (var effect in news.NewsData)
-            {
-                if (effect.targetScope == TargetScope.Other || !effect.affectsPriceUp) continue;
-
-                var listings = ListingsInScope(effect);
-                if (listings == null) continue;
-
-                for (int i = 0; i < listings.Count; i++)
-                {
-                    var listing = listings[i];
-                    if (!CanConsider(listing, profile)) continue;
-
-                    float cost = EstimateTotalCost(listing, NpcTransportOption);
-                    if (cost > _weekBudget || !IsAcceptableSpeculativePrice(listing, profile)) continue;
-                    if (!PassesCashFloor(cost)) continue;
-
-                    if (!TryBuyForStock(listing, week, cost)) continue;
-
-                    Debug.Log($"{TraderName} bought {listing.Name} on {news.Type} news from week {news.WeekPublished}.");
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private List<Antique> ListingsInScope(NewsEventData effect)
-        {
-            var market = _economyManager.Market;
-            if (market == null) return null;
-
-            return effect.targetScope switch
-            {
-                TargetScope.AntiqueType => market.GetByType(effect.AntiqueType),
-                TargetScope.Country => market.GetByCountry(effect.Country),
-                TargetScope.Century => market.GetByCentury(effect.Century),
-                _ => null
-            };
-        }
-
-        private static bool MatchesScope(Antique antique, NewsEventData effect) => effect.targetScope switch
-        {
-            TargetScope.AntiqueType => antique.Definition != null && antique.Definition.Type == effect.AntiqueType,
-            TargetScope.Country => antique.Definition != null && antique.Definition.Country == effect.Country,
-            TargetScope.Century => antique.Definition != null && antique.Definition.Century == effect.Century,
-            _ => false
-        };
-
-        // ---------------------------------------------------------------- sell holdings tick actions
-
-        private bool TierReviewHoldings(int week, NpcBehaviorProfile profile)
-        {
-            if (profile.NeverSells) return false;
-
-            string chosen = null;
-            string chosenName = null;
-            float askingPrice = 0f;
-            float estimatedValue = 0f;
-
-            foreach (var pair in Inventory.Holdings)
-            {
-                var holding = pair.Value;
-                if (holding.IsReservedForContract || holding.IsListedForSale) continue;
-                if (holding.IsInTransit || holding.IsInRestoration) continue;
-                if (!_plans.TryGetValue(holding.Id, out var plan)) continue;
-                if (plan.Purpose != PlanPurpose.Resale || plan.HasRestorationLeg) continue;
-
-                int held = week - plan.AcquiredWeek;
-                if (held < profile.MinHoldingWeeksBeforeSell) continue;
-
-                float value = holding.CurrentPrice;
-                bool patient = profile.PatientSellAfterWeeks > 0 && held >= profile.PatientSellAfterWeeks;
-                float target = patient
-                    ? Mathf.Min(profile.PatientProfitMultiplier, profile.ProfitTargetMultiplier)
-                    : profile.ProfitTargetMultiplier;
-
-                // A far-sighted trader waits for a coming season and cashes in before one ends.
-                float seasonal = SeasonalOutlook(holding.DefinitionId, profile);
-                if (seasonal >= SeasonalHoldThreshold && !patient) continue;
-                if (seasonal <= -SeasonalHoldThreshold)
-                    target = Mathf.Min(target, profile.PatientProfitMultiplier);
-
-                // A trend follower lets profits run while prices rise (unless it has run out of patience)
-                // and settles for less — down to selling at a loss — while they fall.
-                float trend = TrendOutlook(holding.DefinitionId, profile);
-                if (trend < 0f || !patient)
-                    target *= 1f + trend;
-
-                if (value < plan.CostBasis * target) continue;
-
-                chosen = holding.Id;
-                chosenName = holding.Name;
-                estimatedValue = value;
-                askingPrice = Core.Money.RoundToShilling(Mathf.Max(value * profile.ListingMarkup, plan.CostBasis * target));
-                break;
-            }
-
-            if (chosen == null) return false;
-
-            if (profile.ListsOnMarket && UnityEngine.Random.value < ListingChanceOf(profile))
-            {
-                if (!Inventory.ListForSale(_economyManager.Market, chosen, askingPrice, week)) return false;
-
-                Debug.Log($"{TraderName} listed {chosenName} for {Core.Money.Format(askingPrice)} (value {Core.Money.Format(estimatedValue)}).");
-                return true;
-            }
-
-            if (!SellListing(chosen)) return false;
-
-            _plans.Remove(chosen);
-            return true;
-        }
-
-        private static float ListingChanceOf(NpcBehaviorProfile profile) =>
-            profile.ListingChance > 0f ? Mathf.Clamp01(profile.ListingChance) : 1f;
-
-        // ---------------------------------------------------------------- buy from market tick actions
-
-        /// <summary>
-        /// Puts a workshop to stock whose plan has run out: a collector's piece below the condition
-        /// it collects at, or a seller's stock that has sat unsold past its patience.
-        /// </summary>
-        private bool TierRestoreStock(int week, NpcBehaviorProfile profile)
-        {
-            if (_restorationManager == null || !profile.Restores) return false;
-            if (OpenRestorationCount() >= profile.MaxConcurrentRestorations) return false;
-
-            float bar = TargetWeeklyReturn(profile) * profile.RestorationHurdle;
-            Antique chosen = null;
-            RestorationLeg chosenLeg = default;
-
-            foreach (var pair in Inventory.Holdings)
-            {
-                var holding = pair.Value;
-                if (holding == null || !holding.IsAvailable) continue;
-                if (holding.IsReservedForContract || holding.IsListedForSale) continue;
-
-                var plan = PlanFor(holding.Id);
-                if (plan == null || plan.Purpose != PlanPurpose.Resale || plan.HasRestorationLeg) continue;
-
-                bool spent = profile.NeverSells
-                    ? holding.Condition < profile.MinConditionToBuy
-                    : week - plan.AcquiredWeek >= HoldWeeks(profile);
-                if (!spent) continue;
-
-                var leg = BestLegFor(holding, profile, owned: true, delayWeeks: 0, barWeeklyReturn: bar);
-                if (!leg.Exists || leg.WeeklyReturn <= 0f) continue;
-                if (chosenLeg.Exists && leg.WeeklyReturn <= chosenLeg.WeeklyReturn) continue;
-
-                chosen = holding;
-                chosenLeg = leg;
-            }
-
-            if (chosen == null) return false;
-
-            AttachRestorationLeg(chosen.Id, chosenLeg.Option.Id, chosenLeg.Fee, week + RestorationLegGraceWeeks);
-            Debug.Log($"{TraderName} will restore {chosen.Name} at {chosenLeg.Option.DisplayName} ({Core.Money.Format(chosenLeg.Fee)}).");
-            return true;
-        }
-
-        private bool TierBrowseMarket(int week, NpcBehaviorProfile profile)
-        {
-            if (_weekBudget <= 0f) return false;
-
-            var market = _economyManager.Market;
-            if (market == null) return false;
-
-            var listings = market.Listings;
-            int holdWeeks = HoldWeeks(profile);
-            float threshold = BargainThreshold(profile) / holdWeeks;
-            float restorationBar = TargetWeeklyReturn(profile) * profile.RestorationHurdle;
-
-            Antique bestAsIs = null;
-            float bestAsIsWeekly = threshold;
-            float bestAsIsCost = 0f;
-
-            Antique bestRestore = null;
-            float bestRestoreWeekly = threshold;
-            float bestRestoreCost = 0f;
-            RestorationLeg bestLeg = default;
-
-            for (int i = 0; i < listings.Count; i++)
-            {
-                var listing = listings[i];
-                if (listing == null || Inventory.Owns(listing.Id)) continue;
-                if (!IsInterestedIn(listing.Definition, profile)) continue;
-                if (!IsAcceptableSpeculativePrice(listing, profile)) continue;
-
-                float cost = EstimateTotalCost(listing, NpcTransportOption);
-                if (cost <= 0f || !Core.Money.Covers(_weekBudget, cost)) continue;
-                if (!PassesCashFloor(cost)) continue;
-
-                if (CanConsider(listing, profile))
-                {
-                    float weekly = BuyAsIsWeeklyReturn(listing, cost, profile);
-                    if (weekly >= bestAsIsWeekly)
-                    {
-                        bestAsIs = listing;
-                        bestAsIsWeekly = weekly;
-                        bestAsIsCost = cost;
-                    }
-                }
-
-                if (!profile.Restores || !profile.BuysToRestore) continue;
-                if (!CanConsiderForRestoration(listing, profile)) continue;
-
-                var leg = BestLegFor(listing, profile, owned: false, delayWeeks: TransitWeeksFor(listing, NpcTransportOption),
-                    barWeeklyReturn: restorationBar);
-                if (!leg.Exists) continue;
-                if (!Core.Money.Covers(_weekBudget, cost + leg.Fee) || !PassesCashFloor(cost + leg.Fee)) continue;
-
-                float restoreWeekly = BuyAndRestoreWeeklyReturn(cost, leg, profile);
-                if (restoreWeekly < bestRestoreWeekly) continue;
-
-                bestRestore = listing;
-                bestRestoreWeekly = restoreWeekly;
-                bestRestoreCost = cost;
-                bestLeg = leg;
-            }
-
-            bool takeRestore = bestRestore != null &&
-                               (bestAsIs == null || bestRestoreWeekly >= bestAsIsWeekly * profile.RestorationHurdle);
-
-            if (takeRestore)
-            {
-                int arrival = week + TransitWeeksFor(bestRestore, NpcTransportOption);
-                if (!TryBuyForStock(bestRestore, week, bestRestoreCost)) return false;
-
-                AttachRestorationLeg(bestRestore.Id, bestLeg.Option.Id, bestLeg.Fee, arrival + RestorationLegGraceWeeks);
-                Debug.Log($"{TraderName} bought {bestRestore.Name} to restore at {bestLeg.Option.DisplayName} " +
-                          $"(return {bestRestoreWeekly:P1} a week, cost {Core.Money.Format(bestRestoreCost + bestLeg.Fee)}).");
-                return true;
-            }
-
-            if (bestAsIs == null) return false;
-            if (!TryBuyForStock(bestAsIs, week, bestAsIsCost)) return false;
-
-            Debug.Log($"{TraderName} bought {bestAsIs.Name} on the open market (return {bestAsIsWeekly:P1} a week, cost {Core.Money.Format(bestAsIsCost)}).");
-            return true;
-        }
-
-        private int TransitWeeksFor(Antique listing, TransportOption option)
-        {
-            var quote = QuoteFor(listing, option);
-            return quote != null ? quote.DurationWeeks : 0;
-        }
-
-
-        // ---------------------------------------------------------------- valuation
-
-        private float BargainScore(Antique listing, float totalCost, NpcBehaviorProfile profile)
-        {
-            if (totalCost <= 0f) return 0f;
-
-            float fair = ExpectedValue(listing, profile);
-            int holdPeriods = profile.PatientSellAfterWeeks > 0
-                ? profile.PatientSellAfterWeeks
-                : Mathf.Max(1, profile.MinHoldingWeeksBeforeSell);
-
-            float carry = holdPeriods * MarginalUpkeepPerItem();
-            return (fair - totalCost - carry) / totalCost;
-        }
-
-        private float BargainThreshold(NpcBehaviorProfile profile)
-        {
-            float bar = profile.MinBargainScore;
-            return HasActiveCommitments() ? bar * CommittedBargainPenalty : bar;
-        }
-
-        /// <summary>
-        /// What one more item adds to this period's warehouse upkeep. Zero for NPCs until they are
-        /// given warehouses; written against the real curve so it starts working when they are.
-        /// </summary>
-        private float MarginalUpkeepPerItem()
-        {
-            var warehouse = Inventory.Warehouse;
-            if (warehouse == null) return 0f;
-
-            int used = Inventory.UsedSlots;
-            return Mathf.Max(0f, warehouse.CalculateWeeklyUpkeep(used + 1) - warehouse.CalculateWeeklyUpkeep(used));
-        }
-
-        /// <summary>
-        /// What the antique is worth in its condition, with the profile's condition premium — and, for a
-        /// far-sighted trader, the part of the coming seasonal price change it believes in.
-        /// </summary>
-        private float FairValue(Antique listing, NpcBehaviorProfile profile)
-        {
-            var typeState = _economyManager.Market?.GetTypeState(listing.DefinitionId);
-            float baseValue = PriceEngine.CalculateReferencePrice(listing.BasePrice, typeState) * listing.Condition;
-            return baseValue * (1f + profile.ConditionPremium * Mathf.Max(0f, listing.Condition - 0.5f))
-                             * (1f + SeasonalOutlook(listing.DefinitionId, profile));
-        }
-
-        /// <summary>
-        /// The seasonal price change this trader expects for a type over its horizon, weighted by its
-        /// foresight: 0.06 = expects (and prices in) +6%. 0 for traders who ignore the calendar.
-        /// </summary>
-        private float SeasonalOutlook(string definitionId, NpcBehaviorProfile profile)
-        {
-            if (profile.SeasonalForesight <= 0f || profile.SeasonalHorizonWeeks <= 0 || _economyManager == null) return 0f;
-
-            float ratio = _economyManager.SeasonalPriceOutlook(definitionId, profile.SeasonalHorizonWeeks);
-            return profile.SeasonalForesight * (ratio - 1f);
-        }
-        /// <summary>
-        /// The trend this trader extrapolates for a type (TraderHelper.TrendOutlook): 0.1 = expects +10%.
-        /// 0 for profiles without TrendSensitivity.
-        /// </summary>
-        private float TrendOutlook(string definitionId, NpcBehaviorProfile profile) =>
-            TraderHelper.TrendOutlook(_economyManager?.Market, definitionId, profile);
-
-        /// <summary>
-        /// What the trader expects to resell the antique for: its fair value with the recent trend
-        /// extrapolated. Used for buying stock to resell (market, news, auctions) — never for contract
-        /// purchases, which need the piece whatever the trend.
-        /// </summary>
-        private float ExpectedValue(Antique listing, NpcBehaviorProfile profile) =>
-            FairValue(listing, profile) * (1f + TrendOutlook(listing.DefinitionId, profile));
-
-        /// <summary>Price gate for contract purchases: fair value only, so a falling market can't stall a delivery.</summary>
-        private bool IsAcceptablePrice(Antique listing, NpcBehaviorProfile profile) =>
-            listing.SalePrice <= FairValue(listing, profile) * profile.MaxPriceMultiplierWillingToPay;
-
-        /// <summary>Price gate for stock bought to resell: the expected value, trend included.</summary>
-        private bool IsAcceptableSpeculativePrice(Antique listing, NpcBehaviorProfile profile) =>
-            listing.SalePrice <= ExpectedValue(listing, profile) * profile.MaxPriceMultiplierWillingToPay;
-
-        /// <summary> Price gate for stock bought to fill a contract. The ordinary ceiling is widened by RiskTolerance.</summary>
-        private bool IsAcceptableContractPrice(Antique listing, NpcBehaviorProfile profile) =>
-            listing.SalePrice <= FairValue(listing, profile)
-                * profile.MaxPriceMultiplierWillingToPay
-                * (1f + Mathf.Clamp01(profile.RiskTolerance) * ContractRiskPremium);
-
-        /// <summary>A regular purchase may never eat into the cash a taken contract needs.</summary>
-        private bool PassesCashFloor(float cost) =>
-            Core.Money.Covers(Inventory.Cash - (_contractReserve + _planReserve) * ReserveSafetyMargin, cost);
-
-        /// <summary> Share of its cash this NPC may tie up in contract purchases at once. Scales with RiskTolerance. /// </summary>
-        private float ContractCashShareFor(NpcBehaviorProfile profile) =>
-            Mathf.Clamp01(ContractCashShareBase
-                + ContractCashShareRiskSpan * Mathf.Clamp01(profile.RiskTolerance));
-
-        private bool HasActiveCommitments()
-        {
-            if (_contractManager == null) return false;
-
-            foreach (var contractId in Inventory.CommittedContractIds)
-            {
-                var contract = _contractManager.GetById(contractId);
-                if (contract != null && contract.Status == ContractStatus.Active && MissingFor(contract) > 0)
-                    return true;
-            }
-
-            return false;
-        }
-
-        private bool CanConsider(Antique listing, NpcBehaviorProfile profile)
-        {
-            if (listing == null) return false;
-            if (Inventory.Owns(listing.Id)) return false;              // its own listing
-            if (listing.Condition < profile.MinConditionToBuy) return false;
-            return true;
-        }
-
-        private bool IsInterestedIn(AntiqueDefinition def, NpcBehaviorProfile profile)
-        {
-            if (def == null) return false;
-            bool typeOk = profile.PreferredTypes.Count == 0 || profile.PreferredTypes.Contains(def.Type);
-            bool countryOk = profile.PreferredCountries.Count == 0 || profile.PreferredCountries.Contains(def.Country);
-            bool periodOk = profile.PreferredCenturies.Count == 0 || profile.PreferredCenturies.Contains(def.Century);
-            return typeOk && countryOk && periodOk;
-        }
-
-        // ---------------------------------------------------------------- contracts
-
-        /// <summary>
-        /// Latest day an item may arrive and still be handed in.
-        /// </summary>
-        private static int LatestUsefulArrivalWeek(Contract contract) => contract.DeadlineWeek - 1;
-
-        /// <summary>Items still needed: quantity minus what is reserved and still qualifies.</summary>
-        private int MissingFor(Contract contract) =>
-            Mathf.Max(0, contract.Requirement.Quantity - ReservedCountFor(contract) - RestoringForCount(contract));
-
-        /// <summary>Reserved for this contract and still matching In transit included.</summary>
-        private int ReservedCountFor(Contract contract)
-        {
-            int count = 0;
-            foreach (var pair in Inventory.Holdings)
-            {
-                var holding = pair.Value;
-                if (holding.ReservedForContractId != contract.ContractId) continue;
-                if (!contract.Requirement.IsSatisfiedBy(holding)) continue;
-                count++;
-            }
-            return count;
-        }
-
-        /// <summary>
-        /// Held antiques promised to this contract through a restoration plan. They cannot be reserved
-        /// until they qualify, so they are counted here to stop the NPC buying a replacement as well.
-        /// </summary>
-        private int RestoringForCount(Contract contract)
-        {
-            int count = 0;
-            foreach (var pair in _plans)
-            {
-                var plan = pair.Value;
-                if (plan.Purpose != PlanPurpose.Contract || plan.ContractId != contract.ContractId) continue;
-                if (!plan.HasRestorationLeg) continue;
-
-                var holding = Inventory.GetHolding(pair.Key);
-                if (holding == null || holding.IsReservedForContract) continue;
-                count++;
-            }
-            return count;
-        }
-
-        /// <summary>Reserved, arrived and still matching. Only items that can be currently handed in.</summary>
-        private int ReadyCountFor(Contract contract)
-        {
-            int count = 0;
-            foreach (var pair in Inventory.Holdings)
-            {
-                var holding = pair.Value;
-                if (holding.ReservedForContractId != contract.ContractId) continue;
-                if (!holding.IsAvailable) continue;
-                if (!contract.Requirement.IsSatisfiedBy(holding)) continue;
-                count++;
-            }
-            return count;
-        }
-
-        /// <summary>
-        /// Slack is the deadline minus today minus the worst transit still ahead of this contract —
-        /// both the shipments already flying and the trips the missing items have yet to make.
-        /// </summary>
-        private ContractUrgency UrgencyOf(Contract contract, int week, NpcBehaviorProfile profile)
-        {
-            if (MissingFor(contract) <= 0) return ContractUrgency.Normal;
-
-            int slack = LatestUsefulArrivalWeek(contract) - week - WorstTransitAhead(contract);
-
-            if (slack <= 0) return ContractUrgency.Critical;
-            if (slack <= profile.ContractPanicWeeks) return ContractUrgency.Pressing;
-            return ContractUrgency.Normal;
-        }
-
-        private int WorstTransitAhead(Contract contract)
-        {
-            int worst = 1;
-
-            foreach (var pair in Inventory.Holdings)
-            {
-                var holding = pair.Value;
-                if (holding.ReservedForContractId != contract.ContractId) continue;
-                if (!holding.IsInTransit) continue;
-                worst = Mathf.Max(worst, holding.ArrivalWeek - CurrentWeek);
-            }
-
-            foreach (var pair in _plans)
-            {
-                var plan = pair.Value;
-                if (plan.Purpose != PlanPurpose.Contract || plan.ContractId != contract.ContractId) continue;
-                if (!plan.HasRestorationLeg) continue;
-
-                var holding = Inventory.GetHolding(pair.Key);
-                if (holding == null) continue;
-
-                int ready = holding.IsInRestoration
-                    ? holding.RestorationEndWeek - CurrentWeek
-                    : plan.StartRestoreByWeek - CurrentWeek;
-                worst = Mathf.Max(worst, ready);
-            }
-
-            if (MissingFor(contract) > 0 && _transportManager != null && _transportManager.Settings != null)
-                worst = Mathf.Max(worst, _transportManager.Settings.GetBaseDurationWeeks(ShippingZone.Domestic, NpcTransportOption));
-
-            return Mathf.Max(1, worst);
-        }
-
-        /// <summary>
-        /// Cheapest matching listing that can still land in time, re-quoted now. The transport option
-        /// escalates with urgency and with how little condition margin the item has to lose.
-        /// </summary>
-        private Offer BestOfferFor(Contract contract, int week, NpcBehaviorProfile profile, ContractUrgency urgency)
-        {
-            var market = _economyManager.Market;
-            if (market == null) return default;
-
-            int latestArrival = LatestUsefulArrivalWeek(contract);
-            var listings = market.Listings;
-
-            Offer best = default;
-            float bestCost = float.MaxValue;
-
-            for (int i = 0; i < listings.Count; i++)
-            {
-                var listing = listings[i];
-                if (Inventory.Owns(listing.Id)) continue;
-                if (!IsAcceptableContractPrice(listing, profile)) continue;
-
-                var option = TransportOptionFor(listing, contract, urgency);
-                var quote = QuoteFor(listing, option);
-                int arrival = quote != null ? quote.ArrivalWeek : week;
-                int duration = quote != null ? quote.DurationWeeks : 0;
-                float shipped = listing.SalePrice + (quote != null ? quote.Cost : 0f);
-
-                if (contract.Requirement.IsSatisfiedBy(listing))
-                {
-                    if (arrival > latestArrival) continue;
-                    if (shipped > contract.RewardPerUnit || shipped >= bestCost) continue;
-
-                    best = new Offer(listing, option, shipped, arrival, duration);
-                    bestCost = shipped;
-                    continue;
-                }
-
-                if (!profile.Restores || !profile.RestoresForContracts || !profile.BuysToRestore) continue;
-
-                var restoration = BestContractQuote(contract, listing, arrival, profile, owned: false);
-                if (restoration == null) continue;
-
-                int ready = arrival + restoration.DurationWeeks;
-                if (ready > latestArrival) continue;
-
-                float total = shipped + restoration.Cost;
-                if (total > contract.RewardPerUnit || total >= bestCost) continue;
-
-                best = new Offer(listing, option, total, ready, duration + restoration.DurationWeeks,
-                    restoration.Option.Id, restoration.Cost, restoration.DurationWeeks);
-                bestCost = total;
-            }
-
-            return best;
-        }
-
-        private TransportOption TransportOptionFor(Antique listing, Contract contract, ContractUrgency urgency)
-        {
-            if (contract == null) return NpcTransportOption;
-            if (urgency != ContractUrgency.Normal) return TransportOption.Express;
-
-            var requirement = contract.Requirement;
-            if (!requirement.HasMinCondition && !requirement.HasMinValue) return NpcTransportOption;
-
-            float maxLoss = _transportManager != null && _transportManager.Settings != null
-                ? _transportManager.Settings.MaxConditionLoss
-                : 0f;
-
-            // Damage lowers condition, and the price falls with it (price is linear in condition), so
-            // an item close to either floor may arrive no longer qualifying.
-            bool conditionAtRisk = requirement.HasMinCondition && listing.Condition - requirement.MinCondition < maxLoss;
-            bool valueAtRisk = requirement.HasMinValue && listing.Condition > 0f &&
-                               listing.CurrentPrice * (listing.Condition - maxLoss) / listing.Condition < requirement.MinAcceptedValue;
-
-            return conditionAtRisk || valueAtRisk ? TransportOption.Express : NpcTransportOption;
-        }
-
-        private TransportQuote QuoteFor(Antique listing, TransportOption option) =>
-            _transportManager != null ? _transportManager.Quote(listing, option, buyer: Inventory) : null;
-
-
-        private bool IsStillReachable(Contract contract, int missing, int week, NpcBehaviorProfile profile)
-        {
-            int perPeriod = Mathf.Max(1, ContractSlotsAllowed(profile));
-            int latestArrival = LatestUsefulArrivalWeek(contract);
-
-            BuildOfferPlan(contract, week, profile, missing);
-            if (_offerScratch.Count < missing) return false;
-
-            for (int k = 0; k < missing; k++)
-            {
-                int buyWeek = week + k / perPeriod;
-                if (buyWeek + _offerScratch[k].DurationWeeks > latestArrival) return false;
-            }
-
-            return true;
-        }
-
-        private void BuildOfferPlan(Contract contract, int week, NpcBehaviorProfile profile, int missing)
-        {
-            _offerScratch.Clear();
-
-            var market = _economyManager.Market;
-            if (market == null || missing <= 0) return;
-
-            int latestArrival = LatestUsefulArrivalWeek(contract);
-            var listings = market.Listings;
-            var urgency = ContractUrgency.Normal;
-
-            for (int i = 0; i < listings.Count; i++)
-            {
-                var listing = listings[i];
-                if (Inventory.Owns(listing.Id)) continue;
-                if (!contract.Requirement.IsSatisfiedBy(listing)) continue;
-                if (!IsAcceptableContractPrice(listing, profile)) continue;
-
-                var option = TransportOptionFor(listing, contract, urgency);
-                var quote = QuoteFor(listing, option);
-                int arrival = quote != null ? quote.ArrivalWeek : week;
-                if (arrival > latestArrival) continue;
-
-                float cost = listing.SalePrice + (quote != null ? quote.Cost : 0f);
-                if (cost > contract.RewardPerUnit) continue;
-
-                _offerScratch.Add(new Offer(listing, option, cost, arrival, quote != null ? quote.DurationWeeks : 0));
-            }
-
-            _offerScratch.Sort((a, b) => a.Cost.CompareTo(b.Cost));
-            if (_offerScratch.Count > missing) _offerScratch.RemoveRange(missing, _offerScratch.Count - missing);
-
-            _offerScratch.Sort((a, b) => b.DurationWeeks.CompareTo(a.DurationWeeks));
-        }
-
-        /// <summary>
-        /// Takes the most profitable contract the NPC can actually finish.
-        /// </summary>
-        private bool ConsiderNewContract(int week, NpcBehaviorProfile profile)
-        {
-            int reputation = Record.Reputation.Reputation;
-
-            var candidates = _contractManager.OpenContracts
-                .Where(c => c != null && !Inventory.IsCommittedToContract(c.ContractId))
-                .Concat(_contractManager.ExclusiveContracts.Where(c => c != null && c.CanBeClaimed))
-                .Where(c => c.RequiredReputation <= reputation && c.Status == ContractStatus.Active)
-                .ToList();
-
-            if (candidates.Count == 0) return false;
-
-            float cashLimit = Inventory.Cash * ContractCashShareFor(profile) - _contractReserve;
-            if (cashLimit <= 0f) return false;
-
-            Contract chosen = null;
-            float bestProfit = 0f;
-
-            foreach (var contract in candidates)
-            {
-                int missing = contract.Requirement.Quantity - ReservedCountFor(contract);
-                if (missing <= 0) continue;
-
-                BuildOfferPlan(contract, week, profile, missing);
-                if (_offerScratch.Count < missing) continue;
-
-                float purchaseCost = 0f;
-                for (int k = 0; k < _offerScratch.Count; k++) purchaseCost += _offerScratch[k].Cost;
-                if (purchaseCost > cashLimit) continue;
-
-                if (!IsStillReachable(contract, missing, week, profile)) continue;
-
-                float minProfit = contract.Type == ContractType.Exclusive
-                    ? contract.TotalReward * ExclusiveMinProfitShare
-                    : 0f;
-
-                float profit = contract.TotalReward - purchaseCost;
-                if (profit <= minProfit) continue;
-
-                if (chosen == null || profit > bestProfit)
-                {
-                    chosen = contract;
-                    bestProfit = profit;
-                }
-            }
-
-            if (chosen == null) return false;
-
-            if (chosen.Type == ContractType.Exclusive && !_contractManager.ClaimContract(chosen.ContractId, Id))
-                return false;
-
-            Inventory.CommitToContract(chosen.ContractId);
-            Record.ContractAccepted();
-
-            // Exclusive contracts are recorded by ClaimContract above; open ones are never claimed.
-            if (chosen.Type != ContractType.Exclusive)
-                _contractManager.RecordTakenOn(chosen, Id);
-
-            _contractReserve = CalculateContractReserve();
-            _weekBudget = Mathf.Min(_weekBudget, Mathf.Max(0f, Inventory.Cash - _contractReserve));
-
-            Debug.Log($"{TraderName} picked up {chosen.Type} contract {chosen.ContractId} — needs {chosen.Requirement.Quantity}, due week {chosen.DeadlineWeek}, expected profit {bestProfit:F0}.");
-            return true;
-        }
-
-        // ---------------------------------------------------------------- deliveries 
-
-        private void HandleShipmentDelivered(Shipment shipment, Antique antique, float conditionLost)
-        {
-            if (shipment == null || antique == null) return;
-            if (!ReferenceEquals(shipment.Recipient, Inventory)) return;
-            if (conditionLost <= 0f) return;
-
-            string contractId = antique.ReservedForContractId;
-            if (string.IsNullOrEmpty(contractId) || _contractManager == null) return;
-
-            var contract = _contractManager.GetById(contractId);
-            if (contract == null || contract.Requirement.IsSatisfiedBy(antique)) return;
-
-            Inventory.ReleaseReservation(antique.Id);
-
-            if (PlanRescueRestoration(contract, antique))
-            {
-                Debug.Log($"{TraderName}: {antique.Name} arrived damaged (-{conditionLost:F2}) and goes to a workshop for contract {contractId}.");
-                return;
-            }
-
-
-            Debug.Log($"{TraderName}: {antique.Name} arrived damaged (-{conditionLost:F2}) and no longer meets contract {contractId} — reservation released, looking for a replacement.");
-        }
-        private bool PlanRescueRestoration(Contract contract, Antique antique)
-        {
-            var profile = Profile;
-            if (profile == null) return false;
-
-            var quote = BestContractQuote(contract, antique, CurrentWeek, profile, owned: true);
-            if (quote == null) return false;
-
-            var plan = PlanForOrCreate(antique, CurrentWeek);
-            plan.Purpose = PlanPurpose.Contract;
-            plan.ContractId = contract.ContractId;
-            AttachRestorationLeg(antique.Id, quote.Option.Id, quote.Cost,
-                LatestUsefulArrivalWeek(contract) - quote.DurationWeeks);
-            return true;
-        }
-
-        // ---------------------------------------------------------------- receiving nes
-
-        public void ReceiveNews(NewsItem news, int deliveryWeek)
-        {
-            var profile = Profile;
-            if (profile == null || _economyManager == null || _economyManager.TimeManager == null) return;
-
-            if (news?.NewsData == null || news.NewsData.Count == 0) return;
-
-            float baseTrust = news.Type switch
-            {
-                NewsType.Official => 1f,
-                NewsType.Leak => profile.LeakTrust,
-                NewsType.Rumor or NewsType.Fake => profile.RumorTrust,
-            };
-
-            float trust = news.Type is NewsType.Rumor or NewsType.Fake
-                ? baseTrust * (1f - RumourMill.CurrentSkepticism)
-                : baseTrust;
-
-            float expertChance = float.NaN;
-            if (news.Type == NewsType.Fake && AccessLevel >= InfoAccessLevel.Expert)
-            {
-                expertChance = FakeRumourSettings.Active.ExpertDetection * (1f - news.Credibility);
-                if (UnityEngine.Random.value < expertChance)
-                {
-                    Debug.Log($"Trader {TraderName} spotted the fake rumour '{news.OfficialName}'.");
-                    Diagnostics.Telemetry.NewsReception(this, news, deliveryWeek, "DetectedFake",
-                        baseTrust, trust, float.NaN, float.NaN, expertChance, -1, -1);
-                    return;
-                }
-            }
-
-            float actionChance = trust * news.Credibility * (0.5f + profile.RiskTolerance);
-            float trustRoll = UnityEngine.Random.value;
-
-            if (trustRoll > actionChance)
-            {
-                Debug.Log($"Trader {TraderName} dismissed the {news.Type} news from Week {news.WeekPublished} based on actionChance");
-                Diagnostics.Telemetry.NewsReception(this, news, deliveryWeek, "DismissedByTrust",
-                    baseTrust, trust, actionChance, trustRoll, expertChance, -1, -1);
-                return;
-            }
-
-            int delay = UnityEngine.Random.Range(profile.MinReactionDelayWeeks, profile.MaxReactionDelayWeeks + 1);
-            int reactionWeek = Mathf.Max(deliveryWeek, _economyManager.TimeManager.CurrentWeek) + delay;
-
-            if (news.EventTriggerWeek <= reactionWeek)
-            {
-                Debug.Log($"Trader {TraderName} dismissed the {news.Type} news from Week {news.WeekPublished} because the week it would react ({reactionWeek}) is later than the week the event starts ({news.EventTriggerWeek})");
-                Diagnostics.Telemetry.NewsReception(this, news, deliveryWeek, "DismissedTooLate",
-                    baseTrust, trust, actionChance, trustRoll, expertChance, delay, reactionWeek);
-                return;
-            }
-
-            Diagnostics.Telemetry.NewsReception(this, news, deliveryWeek, "Queued",
-                baseTrust, trust, actionChance, trustRoll, expertChance, delay, reactionWeek);
-            _pendingReactions.Add(new PendingReaction { News = news, ReactionWeek = reactionWeek });
-        }
-
-        /// <summary>Drops planned reactions to a news item (a debunked rumour).</summary>
-        public void ForgetNews(string newsId)
-        {
-            if (string.IsNullOrEmpty(newsId)) return;
-
-            int removed = _pendingReactions.RemoveAll(p => p.News != null && p.News.Id == newsId);
-            if (removed > 0) Debug.Log($"Trader {TraderName} dropped {removed} reaction(s) to debunked news.");
-        }
-
-        /// <summary>
-        /// Starts selling into a rumour this NPC planted: from <paramref name="fromWeek"/> (once the
-        /// believers' purchases have moved the price) until <paramref name="claimWeek"/>, when the
-        /// rumour is debunked. Called by RumourMill when the rumour is published.
-        /// </summary>
-        public void BeginRumourExit(IReadOnlyList<NewsEventData> scope, int fromWeek, int claimWeek, float pumpMultiple = 1f)
-        {
-            _rumourExitScope.Clear();
-            if (scope == null) return;
-
-            foreach (var data in scope)
-                if (data != null && data.targetScope != TargetScope.Other)
-                    _rumourExitScope.Add(data);
-
-            if (_rumourExitScope.Count == 0) return;
-
-            var profile = Profile;
-            int dumpLead = profile != null ? Mathf.Max(1, profile.ExitDumpLeadWeeks) : 1;
-
-            _rumourExitWeek = fromWeek;
-            _rumourClaimWeek = claimWeek;
-            _rumourDumpWeek = Mathf.Max(fromWeek + 1, claimWeek - dumpLead);
-
-            MarkRumourExitPlans(pumpMultiple, profile);
-        }
-
-        private void MarkRumourExitPlans(float pumpMultiple, NpcBehaviorProfile profile)
-        {
-            if (profile == null) return;
-
-            int week = CurrentWeek;
-
-            foreach (var pair in Inventory.Holdings)
-            {
-                var holding = pair.Value;
-                if (holding == null || holding.IsReservedForContract) continue;
-                if (!MatchesAnyExitScope(holding)) continue;
-
-                var plan = PlanForOrCreate(holding, week);
-                if (plan.HasRestorationLeg) continue;
-
-                plan.Purpose = PlanPurpose.RumourExit;
-                plan.ContractId = null;
-                plan.DumpAfterWeek = _rumourDumpWeek;
-                plan.ExitAskingPrice = ExitAskingPrice(holding, pumpMultiple, profile);
-            }
-        }
-
-        private float ExitAskingPrice(Antique antique, float pumpMultiple, NpcBehaviorProfile profile)
-        {
-            float believed = 1f + (Mathf.Max(1f, pumpMultiple) - 1f) * Mathf.Clamp01(profile.ExitPumpConfidence);
-            float asking = Core.Money.RoundToNice(antique.CurrentPrice * believed * Mathf.Max(1f, profile.ExitTargetRatio));
-
-            float floor = antique.CurrentPrice / Mathf.Max(0.01f, 1f - Inventory.Modifiers.ListingFeeRate);
-
-            return asking > floor ? asking : 0f;
-        }
-
-        private bool MatchesAnyExitScope(Antique antique)
-        {
-            for (int i = 0; i < _rumourExitScope.Count; i++)
-                if (MatchesScope(antique, _rumourExitScope[i])) return true;
-            return false;
-        }
-
-        private void DropFinishedRumourExit(int week)
-        {
-            if (_rumourExitWeek < 0 || week < _rumourClaimWeek) return;
-
-            _rumourExitScope.Clear();
-            _rumourExitWeek = -1;
-            _rumourClaimWeek = -1;
-            _rumourDumpWeek = -1;
-        }
-
         // ---------------------------------------------------------------- transactions
 
-        private bool TryBuyForStock(Antique listing, int week, float cost)
+        private bool TryBuyForStock(Antique listing, int week, float cost, Intent intent = Intent.TakeBargain,
+            TransportOption option = NpcTransportOption)
         {
-            if (!BuyListing(listing.Id, NpcTransportOption)) return false;
+            if (!BuyListing(listing.Id, option)) return false;
 
             RecordPlan(listing.Id, listing.PurchasePrice, week, PlanPurpose.Resale);
-            _weekBudget = Mathf.Max(0f, _weekBudget - cost);
+            SpendFrom(intent, cost);
             return true;
         }
 
@@ -2243,235 +1444,5 @@ namespace AntiqueTradingSimulator.Agents
         public bool SellListing(string listingId) =>
             TraderHelper.SellListing(Inventory, _economyManager.Market, listingId, TraderName, CurrentWeek);
 
-        // ---------------------------------------------------------------- auctions
-
-        /// <summary>
-        /// Most this NPC can bid on one lot (hammer price): its free cash after the contract reserve,
-        /// times the profile's auction budget share, leaving <paramref name="costAllowance"/> for the
-        /// buyer's premium and transport. Recomputed for every lot, so winning one lowers the next.
-        /// </summary>
-        public float AuctionBudget(float costAllowance)
-        {
-            var profile = Profile;
-            if (profile == null) return 0f;
-
-            float free = Mathf.Max(0f, Inventory.Cash - CalculateContractReserve() * ReserveSafetyMargin);
-            return free * profile.AuctionBudgetShare / (1f + Mathf.Max(0f, costAllowance));
-        }
-
-        /// <summary>
-        /// This NPC's paddle for a lot, or null if it doesn't want it (outside its interests, below its
-        /// condition standard, no budget). The limit starts from the same fair value used on the market,
-        /// scaled by the profile's auction multiplier, the lot's extra appeal (<paramref name="valuePremium"/>,
-        /// e.g. provenance) and the news it believes about this kind of antique — capped by its budget.
-        /// </summary>
-        public AuctionBidder CreateAuctionBidder(Antique antique, float valuePremium, float costAllowance, System.Random rng)
-        {
-            var profile = Profile;
-            if (profile == null || antique == null || antique.Definition == null || _economyManager.Market == null) return null;
-            if (!IsInterestedIn(antique.Definition, profile)) return null;
-            if (antique.Condition < profile.MinConditionToBuy) return null;
-
-            float cap = AuctionBudget(costAllowance);
-            if (cap <= 0f) return null;
-
-            float jitter = rng != null ? 0.9f + 0.2f * (float)rng.NextDouble() : 1f;
-            float value = ExpectedValue(antique, profile)
-                          * profile.AuctionValueMultiplier
-                          * (1f + Mathf.Max(0f, valuePremium))
-                          * (1f + AuctionNewsBias(antique, profile))
-                          * jitter;
-
-            float limit = Mathf.Min(value, cap);
-            if (limit <= 0f) return null;
-
-            return new AuctionBidder
-            {
-                Id = Id,
-                Name = TraderName,
-                Kind = BidderKind.Npc,
-                Limit = limit,
-                Cap = cap,
-                FeverChance = profile.AuctionFeverChance,
-                FeverRaise = profile.AuctionFeverRaise,
-                Hesitation = profile.AuctionHesitation
-            };
-        }
-
-        /// <summary>Remembers a won lot like a market purchase, so the usual selling rules apply to it.</summary>
-        public void RecordAuctionPurchase(Antique antique, int week)
-        {
-            if (antique == null) return;
-            RecordPlan(antique.Id, antique.PurchasePrice, week, PlanPurpose.Resale);
-        }
-
-        /// <summary>
-        /// +premium per believed piece of good news matching the antique, −premium per bad one. Only news
-        /// the NPC already reacts to (passed its trust roll, reaction day reached) counts.
-        /// </summary>
-        private float AuctionNewsBias(Antique antique, NpcBehaviorProfile profile)
-        {
-            if (profile.AuctionNewsPremium <= 0f) return 0f;
-
-            int week = CurrentWeek;
-            float bias = 0f;
-
-            foreach (var pending in _pendingReactions)
-            {
-                if (pending.ReactionWeek > week || pending.News?.NewsData == null) continue;
-
-                foreach (var effect in pending.News.NewsData)
-                {
-                    if (effect == null || effect.targetScope == TargetScope.Other) continue;
-                    if (!MatchesScope(antique, effect)) continue;
-
-                    bias += effect.affectsPriceUp ? profile.AuctionNewsPremium : -profile.AuctionNewsPremium;
-                }
-            }
-
-            return Mathf.Clamp(bias, -0.5f, 0.5f);
-        }
-
-        // ---------------------------------------------------------------- save / load
-
-        public NPCTraderState CaptureState()
-        {
-            var state = new NPCTraderState
-            {
-                Id = Id,
-                ProfileId = ProfileId,
-                TraderName = TraderName,
-                // Informational only: the inventory saves and restores the commitments (EconomyState).
-                CommittedContractIds = new List<string>(Inventory.CommittedContractIds),
-                Record = Record.CaptureState(),
-                PlanWeek = _planWeek,
-                ListingRevisionWeek = _lastListingRevisionWeek,
-                BudgetWeek = _budgetWeek,
-                SlotTicks = new List<int>(_slotTicks),
-                WeekBudget = _weekBudget,
-                ContractReserve = _contractReserve,
-                PlanReserve = _planReserve,
-                ContractSlotsUsed = _contractSlotsUsed,
-                RumourExitWeek = _rumourExitWeek,
-                RumourClaimWeek = _rumourClaimWeek,
-                RumourExitScope = new List<NewsEventData>(_rumourExitScope)
-            };
-
-            foreach (var pair in _plans)
-            {
-                var plan = pair.Value;
-                state.Acquisitions.Add(new PlanState
-                {
-                    ListingId = pair.Key,
-                    PurchasePrice = plan.CostBasis,
-                    Week = plan.AcquiredWeek,
-                    Purpose = plan.Purpose,
-                    ContractId = plan.ContractId,
-                    RestorationOptionId = plan.RestorationOptionId,
-                    StartRestoreByWeek = plan.StartRestoreByWeek,
-                    AssumedFee = plan.AssumedFee,
-                    ExitAskingPrice = plan.ExitAskingPrice,
-                    DumpAfterWeek = plan.DumpAfterWeek
-                });
-            }
-
-            foreach (var pending in _pendingReactions)
-            {
-                state.PendingReactions.Add(new PendingReactionState
-                {
-                    ReactionWeek = pending.ReactionWeek,
-                    News = NewsItemState.Capture(pending.News)
-                });
-            }
-
-            return state;
-        }
-
-        public void RestoreState(NPCTraderState state)
-        {
-            if (state == null) return;
-
-            if (!string.IsNullOrEmpty(state.Id))
-                Id = state.Id;
-
-            if (!string.IsNullOrEmpty(state.ProfileId) && state.ProfileId != ProfileId)
-                Debug.LogWarning($"NPCTrader: '{TraderName}' was constructed with profile '{ProfileId}' but the save says '{state.ProfileId}'. Construct the NPC from the saved ProfileId.");
-
-            // Saves from before NPC records start them fresh.
-            Record.RestoreState(state.Record);
-
-            _plans.Clear();
-            if (state.Acquisitions != null)
-            {
-                foreach (var planState in state.Acquisitions)
-                {
-                    if (planState == null || string.IsNullOrEmpty(planState.ListingId)) continue;
-
-                    _plans[planState.ListingId] = new Plan
-                    {
-                        CostBasis = planState.PurchasePrice,
-                        AcquiredWeek = planState.Week,
-                        Purpose = planState.Purpose,
-                        ContractId = planState.ContractId,
-                        RestorationOptionId = planState.RestorationOptionId,
-                        StartRestoreByWeek = planState.StartRestoreByWeek,
-                        AssumedFee = planState.AssumedFee,
-                        ExitAskingPrice = planState.ExitAskingPrice,
-                        DumpAfterWeek = planState.DumpAfterWeek
-                    };
-                }
-            }
-
-            _pendingReactions.Clear();
-            if (state.PendingReactions != null)
-            {
-                foreach (var pending in state.PendingReactions)
-                {
-                    var news = pending?.News?.Restore();
-                    if (news == null) continue;
-
-                    _pendingReactions.Add(new PendingReaction { News = news, ReactionWeek = pending.ReactionWeek });
-                }
-            }
-
-            // The period in progress. A save from before intra-period acting carries PlanWeek 0,
-            // which leaves _planWeek at -1 and makes the next tick plan the period from scratch.
-            _rumourExitScope.Clear();
-            if (state.RumourExitScope != null) _rumourExitScope.AddRange(state.RumourExitScope);
-            _rumourExitWeek = _rumourExitScope.Count > 0 ? state.RumourExitWeek : -1;
-            _rumourDumpWeek = state.RumourDumpWeek > 0 ? state.RumourDumpWeek : _rumourExitWeek;
-            _rumourClaimWeek = state.RumourClaimWeek;
-            _planWeek = state.PlanWeek > 0 ? state.PlanWeek : -1;
-            _weekBudget = state.WeekBudget;
-            _budgetWeek = state.BudgetWeek > 0 ? state.BudgetWeek : _planWeek;
-            _contractReserve = state.ContractReserve;
-            _planReserve = state.PlanReserve;
-            _contractSlotsUsed = state.ContractSlotsUsed;
-            _rumourDumpWeek = state.RumourDumpWeek > 0 ? state.RumourDumpWeek : _rumourExitWeek;
-            _lastObligationTick = -1;
-            _lastListingRevisionWeek = state.ListingRevisionWeek > 0 ? state.ListingRevisionWeek : -1;
-            _rng = new System.Random(SeedFor(Mathf.Max(1, _planWeek)));
-
-            _slotTicks.Clear();
-            if (state.SlotTicks != null)
-            {
-                _slotTicks.AddRange(state.SlotTicks);
-                _slotTicks.Sort();
-            }
-
-            // CommittedContractIds is not restored here: the inventory restores its own commitments
-            // when the economy is loaded (after the NPCs).
-        }
-
-    }
-
-    public enum ContractUrgency
-    {
-        /// <summary> There are more days left than ContractPanicWeeks.</summary>
-        Normal,
-        /// <summary>Equal or fewer days than ContractPanicWeeks. Handling contracts is done by every slot.</summary>
-        Pressing,
-        /// <summary>The contract may already be unfinishable.</summary>
-        Critical
     }
 }

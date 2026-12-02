@@ -58,6 +58,10 @@ namespace AntiqueTradingSimulator.Economy
 
         public float ListingProceeds(float askingPrice) => Mathf.Max(0f, askingPrice) - ListingFee(askingPrice);
 
+        /// <summary>The ask that nets a wanted sum once the fee is taken, so a profit target means profit.</summary>
+        public float GrossForProceeds(float netWanted) =>
+            Core.Money.RoundToShilling(Mathf.Max(0f, netWanted) / Mathf.Max(0.01f, 1f - Mathf.Clamp01(ListingFeeRate)));
+
         public void Reset()
         {
             ListingFeeRate = Market.Market.ListingFeeRate;

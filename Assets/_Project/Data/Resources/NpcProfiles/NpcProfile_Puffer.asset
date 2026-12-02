@@ -1,0 +1,93 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 144da43efa968904683821ea892bd4ca, type: 3}
+  m_Name: NpcProfile_Puffer
+  m_EditorClassIdentifier: Assembly-CSharp::AntiqueTradingSimulator.Agents.NpcBehaviorProfile
+  id: puffer
+  ProfileName: Puffer
+  TraderNames:
+  - Vale & Rooke
+  - Sabine Thorne
+  StartingCash: 110
+  PreferredTypes: 
+  PreferredCountries: 
+  PreferredCenturies: 
+  ActionsPerPeriod: 6
+  IntentOrder:
+  - 0
+  - 2
+  - 7
+  - 8
+  - 10
+  - 1
+  - 3
+  - 4
+  ContractSlotShare: 0.8
+  MinBargainScore: 0.08
+  AccessLevel: 3
+  RumorTrust: 0.7
+  LeakTrust: 0.95
+  MinReactionDelayWeeks: 0
+  MaxReactionDelayWeeks: 0
+  RumourPlantChance: 0.45
+  WeeklyBudgetFraction: 0.4
+  RiskTolerance: 0.85
+  BudgetAccrualWeeks: 2
+  MinConditionToBuy: 0.3
+  ConditionPremium: 0
+  NeverSells: 0
+  MaxExitItemsPerWeek: 3
+  ProfitTargetMultiplier: 1.4
+  MinHoldingWeeksBeforeSell: 1
+  PatientSellAfterWeeks: 4
+  PatientProfitMultiplier: 1.05
+  StopLossMultiplier: 0.5
+  ListsOnMarket: 1
+  ListingMarkup: 1.25
+  ListingPriceCutPerWeek: 0.12
+  MinListingMultiplier: 1.05
+  RelistAfterWeeks: 3
+  SeasonalForesight: 0.4
+  SeasonalHorizonWeeks: 4
+  TrendSensitivity: 0.9
+  TrendWindowWeeks: 6
+  MaxTrendBoost: 0.3
+  TakesContracts: 0
+  ContractPanicWeeks: 2
+  Restores: 0
+  RestorationHurdle: 1.25
+  MaxRestorationWeeks: 6
+  MaxRestorationShareOfCash: 0.25
+  MaxConcurrentRestorations: 1
+  RestoresForContracts: 0
+  BuysToRestore: 0
+  ListsIntoOwnRumour: 1
+  ExitTargetRatio: 1.6
+  ExitDumpLeadWeeks: 2
+  ExitPumpConfidence: 0.95
+  AuctionAttendance: 0.7
+  AuctionValueMultiplier: 1.2
+  AuctionBudgetShare: 0.5
+  AuctionNewsPremium: 0.4
+  AuctionFeverChance: 0.3
+  AuctionFeverRaise: 0.1
+  AuctionHesitation: 0.3
+  OutlookWeight: 1
+  SpeculationBudgetShare: 0.7
+  BargainBudgetShare: 0.25
+  RestorationBudgetShare: 0.05
+  FullConvictionAt: 0.1
+  Stance: 0
+  PanicSellAfterWeeks: 1
+  ExitLeadWeeks: 2
+  StartingWarehouseLevel: 2
+  WeeklyEndowment: 0
