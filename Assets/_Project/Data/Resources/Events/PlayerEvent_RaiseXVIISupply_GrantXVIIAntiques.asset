@@ -1,0 +1,68 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f23c17f38b81dc743a45ab1859a6b707, type: 3}
+  m_Name: PlayerEvent_RaiseXVIISupply_GrantXVIIAntiques
+  m_EditorClassIdentifier: Assembly-CSharp::AntiqueTradingSimulator.Events.EventDefinition
+  id: 516f7e28740542f8b1670c8b1894d2a5
+  DisplayName: Sponsor a Search for XVII Century Pieces
+  EventType: 3
+  Description: Endow a season's search for XVII century pieces and take first claim
+    on whatever is found. What the searchers keep goes to the salerooms, so XVII
+    century pieces stay easier to come by long after the search ends.
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: 0
+  Annual: 0
+  AnnualMonth: 12
+  AnnualDay: 1
+  AllowedSeasons: -1
+  FailureChance: 0
+  CanBeFakeNews: 0
+  CreateOfficialNews: 1
+  OfficialAnnouncementWeeksBefore: 1
+  CreateRumour: 1
+  RumorCredibility: 0.5
+  CreateLeak: 1
+  LeakCredibility: 0.9
+  CostMultiplier: 1
+  Effects:
+  - rid: 2734443748100931712
+  - rid: 2734443748100931713
+  references:
+    version: 2
+    RefIds:
+    - rid: 2734443748100931712
+      type: {class: ChangeSupplyEffect, ns: AntiqueTradingSimulator.Events, asm: Assembly-CSharp}
+      data:
+        Scope: 2
+        AntiqueType: 0
+        Country: 0
+        Century: 17
+        tempSupplyChange: 0
+        permSupplyChange: 1
+    - rid: 2734443748100931713
+      type: {class: GrantAntiquesEffect, ns: AntiqueTradingSimulator.Events, asm: Assembly-CSharp}
+      data:
+        MinCount: 1
+        MaxCount: 2
+        RandomizeAntiqueType: 1
+        AntiqueType: 0
+        RandomizeCentury: 0
+        Century: 17
+        RandomizeCountry: 1
+        Country: 0
+        RandomizeQuality: 1
+        Quality: 1
+        DeliverViaTransport: 1
+        DeliveryZone: 2
+        DeliveryOption: 1

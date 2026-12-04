@@ -28,6 +28,16 @@ namespace AntiqueTradingSimulator.Events
         [Tooltip("Permamently added Supply for every matching antique type. Use a negative value to lower demand.")]
         public float permSupplyChange = 0f;
 
+        public override void ContributeToQuote(PlayerEventQuote quote)
+        {
+            if (quote == null) return;
+
+            if (permSupplyChange > 0f) quote.MarkPatronage();
+
+            if (TryResolveTargetFacet(Scope, AntiqueType, Country, Century, out var facet))
+                quote.AddTargetFacet(facet);
+        }
+
         public override void Apply(EventContext context)
         {
             var market = context.Market;

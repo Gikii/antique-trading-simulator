@@ -15,6 +15,8 @@ namespace AntiqueTradingSimulator.Events
         [SerializeField] private Logistics.TransportManager transportManager;
         [SerializeField] private Dependency.DependencyManager dependencyManager;
         [SerializeField] private Contracts.ContractManager contractManager;
+        [SerializeField] private PlayerEventSettings playerEventSettings;
+        [SerializeField] private News.NewsManager newsManager;
 
         private readonly List<ActiveEvent> _activeEvents = new List<ActiveEvent>();
         public IReadOnlyList<ActiveEvent> ActiveEvents => _activeEvents;
@@ -47,8 +49,11 @@ namespace AntiqueTradingSimulator.Events
             if (timeManager == null) timeManager = FindFirstObjectByType<Core.TimeManager>();
             if (playerTrader == null) playerTrader = FindFirstObjectByType<Agents.PlayerTrader>();
             if (transportManager == null) transportManager = FindFirstObjectByType<Logistics.TransportManager>();
-            if(dependencyManager == null) dependencyManager = FindFirstObjectByType<Dependency.DependencyManager>();
+            if (dependencyManager == null) dependencyManager = FindFirstObjectByType<Dependency.DependencyManager>();
             if (contractManager == null) contractManager = FindFirstObjectByType<Contracts.ContractManager>();
+            if (newsManager == null) newsManager = FindFirstObjectByType<News.NewsManager>();
+
+            PlayerEventSettings.SetActive(playerEventSettings);
         }
 
         void OnEnable()
@@ -126,6 +131,109 @@ namespace AntiqueTradingSimulator.Events
         }
 
 
+        // ---------------------------------------------------------------- player events: price and create
+
+        /// <summary>The current week, 0 until a TimeManager is found.</summary>
+        private int CurrentWeek => timeManager != null ? timeManager.CurrentWeek : 0;
+
+        /// <summary>The player's cash, for showing a price against it.</summary>
+        public float PlayerCash => PlayerInventory != null ? PlayerInventory.Cash : 0f;
+
+        /// <summary>The settings in force: the asset on this component, or the one from Resources.</summary>
+        public PlayerEventSettings PlayerEventCosts =>
+            playerEventSettings != null ? playerEventSettings : PlayerEventSettings.Active;
+
+        /// <summary>
+        /// Prices creating this Player event now; Blocker says why it cannot be created. The caller
+        /// checks the campaign end, since it knows the week being aimed at.
+        /// </summary>
+        public PlayerEventQuote QuotePlayerEvent(EventDefinition definition)
+        {
+            Market.Market market = economyManager != null ? economyManager.Market : null;
+            return PlayerEventPricing.Quote(definition, market, PlayerInventory,
+                                            CountOnSameValue(definition), PlayerEventCosts);
+        }
+
+        /// <summary>Charges for the event and schedules it, rolling the week inside its lead range.</summary>
+        public bool TryCreatePlayerEvent(EventDefinition definition, out int triggerWeek, out string error)
+        {
+            triggerWeek = -1;
+
+            if (definition == null)
+            {
+                error = "No event selected.";
+                return false;
+            }
+
+            int minLead = Mathf.Max(1, definition.MinLeadWeeks);
+            int maxLead = Mathf.Max(minLead, definition.MaxLeadWeeks);
+            int week = CurrentWeek + UnityEngine.Random.Range(minLead, maxLead + 1);
+
+            if (!TryCreatePlayerEventAt(definition, week, out error)) return false;
+
+            triggerWeek = week;
+            return true;
+        }
+
+        /// <summary>Charges for the event and schedules it in the given week.</summary>
+        public bool TryCreatePlayerEventAt(EventDefinition definition, int triggerWeek, out string error)
+        {
+            PlayerEventQuote quote = QuotePlayerEvent(definition);
+            if (!quote.CanCreate)
+            {
+                error = quote.Blocker;
+                return false;
+            }
+
+            if (!ScheduleEvent(definition, triggerWeek))
+            {
+                error = "The event could not be scheduled.";
+                return false;
+            }
+
+            var purse = PlayerInventory;
+            if (purse != null)
+                purse.RemoveCash(quote.Cost, LedgerCategory.PlayerEvent, $"Arranged: {definition.DisplayName}");
+
+            if (newsManager != null)
+                newsManager.PublishArranged(definition, CurrentWeek, triggerWeek,
+                                            triggerWeek + Mathf.Max(1, definition.DurationWeeks));
+
+            Debug.Log($"EventManager: player event created — {definition.name} for " +
+                      $"{Core.Money.Format(quote.Cost)} (Week {triggerWeek}).");
+
+            error = null;
+            return true;
+        }
+
+        /// <summary>Player events already scheduled or running that move one of the same values.</summary>
+        private int CountOnSameValue(EventDefinition definition)
+        {
+            var facets = PlayerEventPricing.TargetFacets(definition);
+            if (facets.Count == 0) return 0;
+
+            int count = 0;
+
+            foreach (var scheduled in _scheduledEvents)
+                if (SharesValue(scheduled.Definition, facets)) count++;
+
+            foreach (var active in _activeEvents)
+                if (SharesValue(active.Definition, facets)) count++;
+
+            return count;
+        }
+
+        /// <summary>True when this Player event moves any of the given values.</summary>
+        private static bool SharesValue(EventDefinition other, List<Dependency.MarketFacet> facets)
+        {
+            if (other == null || other.EventType != EventType.Player) return false;
+
+            foreach (var facet in PlayerEventPricing.TargetFacets(other))
+                if (facets.Contains(facet)) return true;
+
+            return false;
+        }
+
         public bool ScheduleEvent(EventDefinition definition, int triggerWeek)
         {
             if (definition == null)
@@ -134,11 +242,6 @@ namespace AntiqueTradingSimulator.Events
                 return false;
             }
 
-            // Different event types don't interfere with each other (a Minor and a Player event can
-            // share a day), but non-player types are still limited to one of their own type per day
-            // (e.g. only one Minor event per day). Player-created events are never blocked by what's
-            // already on the calendar that day, including other Player events.
-            // Annual events are fixed in the calendar and always happen, so nothing can block them.
             if (definition.EventType != EventType.Player && !definition.Annual &&
                 _scheduledEvents.Any(s => s.EventType == definition.EventType && s.TriggerWeek == triggerWeek))
             {

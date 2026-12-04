@@ -17,6 +17,9 @@ namespace AntiqueTradingSimulator.UI
 
         private ActiveEvent activeEvent;
 
+        private Color titleColor, statusColor;
+        private bool colorsCached;
+
         public ActiveEvent ActiveEvent => activeEvent;
 
         private void Awake()
@@ -58,6 +61,13 @@ namespace AntiqueTradingSimulator.UI
 
             if (statusText == null)
                 Debug.LogError("ActiveEventListItemUI: Status/Text not found.", this);
+
+            if (!colorsCached)
+            {
+                if (titleText != null) titleColor = titleText.color;
+                if (statusText != null) statusColor = statusText.color;
+                colorsCached = true;
+            }
         }
 
         public void Setup(
@@ -79,14 +89,21 @@ namespace AntiqueTradingSimulator.UI
                     : "Unknown Event";
             }
 
-            // The week view of the news list also shows events that have already ended.
+            // Only the player can arrange a Player event, so its row carries the arranged colour.
+            bool arranged = definition != null && definition.EventType == AntiqueTradingSimulator.Events.EventType.Player;
+
+            if (titleText != null)
+                titleText.color = arranged ? NewsPresentation.ArrangedColor : titleColor;
+
+            if (statusText != null)
+                statusText.color = arranged ? NewsPresentation.ArrangedColor : statusColor;
+
             bool ended = activeEvent.HasExpired(currentWeek);
 
             if (timeText != null)
             {
                 if (ended)
                 {
-                    // EndWeek is exclusive, so the event's last week is EndWeek - 1.
                     int lastWeek = activeEvent.EndWeek - 1;
                     timeText.text = "Ended " + NewsPresentation.RelativeWeeks(lastWeek - currentWeek).ToLowerInvariant();
                 }

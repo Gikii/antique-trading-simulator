@@ -10,6 +10,8 @@ namespace AntiqueTradingSimulator.News
 
         public const int NotDelivered = -1;
 
+        public const int NoLimit = -1;
+
         public List<NewsEventData> NewsData;
         public string OfficialName { get; }
         public string EventDescription { get; }
@@ -32,11 +34,22 @@ namespace AntiqueTradingSimulator.News
         /// <summary>Set on a debunk notice: Id of the rumour it debunks.</summary>
         public string DebunksNewsId { get; set; }
 
+        /// <summary>Notice of an event the player arranged, shown in its own colour.</summary>
+        public bool ArrangedByPlayer { get; set; }
+
+        /// <summary>Week this leaves the news list, so a notice can stay while its event runs.</summary>
+        public int VisibleUntilWeek { get; set; } = NoLimit;
+
         public bool PlantedByPlayer => PlantedBy == Market.Antique.PlayerOwnerId;
 
         public bool IsDebunkNotice => !string.IsNullOrEmpty(DebunksNewsId);
 
         public bool EventStarted(int currentWeek) => currentWeek >= EventTriggerWeek;
+
+        /// <summary>True while this belongs in the news list.</summary>
+        public bool InNewsList(int currentWeek) => VisibleUntilWeek > NoLimit
+            ? currentWeek < VisibleUntilWeek
+            : !EventStarted(currentWeek);
 
         public bool PlayerKnows(int currentWeek) =>
             PlayerDeliveryWeek != NotDelivered && currentWeek >= PlayerDeliveryWeek;

@@ -105,6 +105,8 @@ namespace AntiqueTradingSimulator.News
 
         private void HandleEventScheduled(EventDefinition definition, int triggerWeek)
         {
+            if (definition == null) return;
+
             int thisWeek = timeManager != null ? timeManager.CurrentWeek : triggerWeek;
             int leadWeeks = triggerWeek - thisWeek;
             if (leadWeeks < 1) return;
@@ -237,6 +239,33 @@ namespace AntiqueTradingSimulator.News
         public void UnregisterReceiver(IInformationReceiver receiver) => _codeReceivers.Remove(receiver);
 
         public void PublishManual(NewsItem item) => Publish(item);
+
+        /// <summary>
+        /// The player's own record of an event they arranged: certain, theirs alone, and in their
+        /// list from this week until the event ends. endWeek is exclusive, as on ActiveEvent.
+        /// The other traders hear about it through HandleEventScheduled, like any other event.
+        /// </summary>
+        public NewsItem PublishArranged(EventDefinition definition, int currentWeek, int triggerWeek, int endWeek)
+        {
+            if (definition == null) return null;
+
+            var item = new NewsItem(BuildNewsData(definition, NewsType.Official), definition.DisplayName,
+                                    definition.Description, NewsType.Official, 1f, currentWeek, triggerWeek,
+                                    guaranteedDelivery: false, playerDeliveryWeek: currentWeek)
+            {
+                ArrangedByPlayer = true,
+                VisibleUntilWeek = endWeek
+            };
+
+            _publishedNews.Add(item);
+
+            foreach (var receiver in ResolveReceivers())
+                if (receiver is PlayerTrader player)
+                    player.ReceiveNews(item, currentWeek);
+
+            OnNewsPublished?.Invoke(item);
+            return item;
+        }
 
         /// <summary>
         /// Fake rumour sent to everyone but the creator.
