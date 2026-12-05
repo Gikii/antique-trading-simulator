@@ -29,6 +29,8 @@ namespace AntiqueTradingSimulator.Events
             }
         }
 
+        public virtual void ContributeToQuote(PlayerEventQuote quote) { }
+
         public abstract void Apply(EventContext context);
         public abstract void Revert(EventContext context);
 

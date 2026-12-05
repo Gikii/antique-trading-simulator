@@ -24,7 +24,8 @@ namespace AntiqueTradingSimulator.Economy
         Penalty,      // failed contract penalty
         Restoration,  // conservator's fee for restoring an antique
         Rumour,       // paid to plant a fake rumour
-        Other
+        Other,
+        PlayerEvent   // arranging a Player event; appended because saves store the number
     }
 
     public static class LedgerCategoryExtensions
@@ -51,6 +52,7 @@ namespace AntiqueTradingSimulator.Economy
             LedgerCategory.Penalty => "Penalties",
             LedgerCategory.Restoration => "Restoration",
             LedgerCategory.Rumour => "Rumours",
+            LedgerCategory.PlayerEvent => "Arranged Events",
             _ => "Other"
         };
     }

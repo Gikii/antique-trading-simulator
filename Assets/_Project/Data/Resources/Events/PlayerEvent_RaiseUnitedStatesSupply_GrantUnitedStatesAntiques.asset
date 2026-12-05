@@ -1,0 +1,69 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f23c17f38b81dc743a45ab1859a6b707, type: 3}
+  m_Name: PlayerEvent_RaiseUnitedStatesSupply_GrantUnitedStatesAntiques
+  m_EditorClassIdentifier: Assembly-CSharp::AntiqueTradingSimulator.Events.EventDefinition
+  id: 5418af56a6ea4d46958f3726b5913c08
+  DisplayName: Sponsor a Dig in the United States
+  EventType: 3
+  Description: Pay a season's costs for excavations in the United States and take
+    first claim on whatever comes out of the ground. What the diggers keep goes to
+    the salerooms, so American pieces stay easier to come by long after the season
+    ends.
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: 0
+  Annual: 0
+  AnnualMonth: 12
+  AnnualDay: 1
+  AllowedSeasons: 15
+  FailureChance: 0
+  CanBeFakeNews: 0
+  CreateOfficialNews: 1
+  OfficialAnnouncementWeeksBefore: 1
+  CreateRumour: 1
+  RumorCredibility: 0.5
+  CreateLeak: 1
+  LeakCredibility: 0.9
+  CostMultiplier: 1
+  Effects:
+  - rid: 2734443748100931698
+  - rid: 2734443748100931699
+  references:
+    version: 2
+    RefIds:
+    - rid: 2734443748100931698
+      type: {class: ChangeSupplyEffect, ns: AntiqueTradingSimulator.Events, asm: Assembly-CSharp}
+      data:
+        Scope: 1
+        AntiqueType: 0
+        Country: 14
+        Century: 0
+        tempSupplyChange: 0
+        permSupplyChange: 1
+    - rid: 2734443748100931699
+      type: {class: GrantAntiquesEffect, ns: AntiqueTradingSimulator.Events, asm: Assembly-CSharp}
+      data:
+        MinCount: 1
+        MaxCount: 2
+        RandomizeAntiqueType: 1
+        AntiqueType: 0
+        RandomizeCentury: 1
+        Century: 0
+        RandomizeCountry: 0
+        Country: 14
+        RandomizeQuality: 1
+        Quality: 1
+        DeliverViaTransport: 1
+        DeliveryZone: 2
+        DeliveryOption: 1

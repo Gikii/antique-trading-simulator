@@ -519,7 +519,7 @@ namespace AntiqueTradingSimulator.UI
             {
                 NewsItem news = publishedNews[i];
 
-                if (news.EventStarted(currentWeek))
+                if (!news.InNewsList(currentWeek))
                     continue;
 
                 if (!NewsPresentation.CanSee(news, currentWeek) || !MatchesCurrentFilter(news))
@@ -835,7 +835,7 @@ namespace AntiqueTradingSimulator.UI
 
         /// <summary>
         /// Shows everything the player knows about the week of <paramref name="date"/> in the news list:
-        /// events running that week (active or ended) and all news published that week – also those
+        /// events running that week (active or ended) and all news published that week - also those
         /// whose event has already started, which the News tab no longer lists.
         /// Opened by "View all …" under the calendar; the list then follows the calendar's selected week.
         /// </summary>
@@ -858,7 +858,6 @@ namespace AntiqueTradingSimulator.UI
             SetActive(newsDetails, false);
             SetActive(eventDetails, false);
 
-            // Neither tab is the current one – clicking either leaves the week view.
             SetButtonSelected(newsTabButton, false);
             SetButtonSelected(activeEventsTabButton, false);
 
@@ -891,15 +890,13 @@ namespace AntiqueTradingSimulator.UI
 
             weekViewWeek = week;
 
-            // Keep the calendar on the same week. For the current week select today,
-            // so the calendar (and with it this list) keeps following the game time.
             if (calendar != null)
             {
                 DateTime date = week == timeManager.CurrentWeek
                     ? timeManager.CurrentDate
                     : timeManager.WeekToDate(week);
 
-                calendar.SelectDate(date); // raises DateSelected – ignored, the week is already set
+                calendar.SelectDate(date);
             }
 
             RefreshWeekList();
@@ -1035,7 +1032,7 @@ namespace AntiqueTradingSimulator.UI
                 foreach (NewsItem news in newsManager.PublishedNews)
                 {
                     // Same rule as RefreshNewsList, so the counts match the rows on screen.
-                    if (news.EventStarted(currentWeek) || !NewsPresentation.CanSee(news, currentWeek))
+                    if (!news.InNewsList(currentWeek) || !NewsPresentation.CanSee(news, currentWeek))
                         continue;
 
                     all++;
@@ -1172,8 +1169,6 @@ namespace AntiqueTradingSimulator.UI
 
             button.interactable = !selected;
 
-            // With the theme, the selected tab / filter shows the active tab frame (instead of only
-            // looking disabled); without it, its colour stays as it is.
             var image = button.targetGraphic as Image;
             var current = image != null ? image.color : Color.white;
             UITheme.ApplyTabState(button, selected, current, current);

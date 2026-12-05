@@ -64,6 +64,10 @@ namespace AntiqueTradingSimulator.Events
         public bool CreateLeak = false;
         [Range(0f, 1f)] public float LeakCredibility = 0.9f;
 
+        [Header("Player event price")]
+        [Tooltip("Multiplies the price of a Player event.")]
+        [Min(0f)] public float CostMultiplier = 1f;
+
         [Tooltip("Effects of the event.")]
         [SerializeReference]
         public List<EventEffect> Effects = new List<EventEffect>();

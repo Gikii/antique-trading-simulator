@@ -21,6 +21,9 @@ namespace AntiqueTradingSimulator.UI
         public static readonly Color LeakedColor = new Color32(0x99, 0x6B, 0xD9, 0xFF);
         public static readonly Color EventColor = new Color32(0xD1, 0x4C, 0x4C, 0xFF);
 
+        /// <summary>Events the player arranged, in news and in the active list.</summary>
+        public static readonly Color ArrangedColor = new Color32(0x8E, 0x1F, 0x2F, 0xFF);
+
         public static Color TypeColor(NewsType type) => type switch
         {
             NewsType.Rumor or NewsType.Fake => RumourColor,
@@ -28,8 +31,9 @@ namespace AntiqueTradingSimulator.UI
             _ => OfficialColor
         };
 
-        /// <summary>Colour of the type the player sees.</summary>
-        public static Color TypeColor(NewsItem item) => TypeColor(DisplayType(item));
+        /// <summary>Colour of the type the player sees; their own arranged events stand apart.</summary>
+        public static Color TypeColor(NewsItem item) =>
+            item != null && item.ArrangedByPlayer ? ArrangedColor : TypeColor(DisplayType(item));
 
         // ------------------------------------------------------------------
         // Labels
@@ -58,6 +62,8 @@ namespace AntiqueTradingSimulator.UI
         /// <summary>Type label for the player, with " · Debunked" once a fake's claimed date has passed.</summary>
         public static string TypeLabel(NewsItem item)
         {
+            if (item != null && item.ArrangedByPlayer) return "Arranged";
+
             string label = TypeLabel(DisplayType(item));
             return item != null && item.Debunked ? label + " · Debunked" : label;
         }
@@ -73,6 +79,9 @@ namespace AntiqueTradingSimulator.UI
         public static string GetTitle(NewsItem item, TextBudget budget = TextBudget.Normal)
         {
             if (item == null) return "Market information";
+
+            if (item.ArrangedByPlayer)
+                return string.IsNullOrWhiteSpace(item.OfficialName) ? "Arranged event" : item.OfficialName;
 
             if (item.NewsData == null || item.NewsData.Count == 0)
                 return string.IsNullOrWhiteSpace(item.OfficialName) ? "Market information" : item.OfficialName;
@@ -139,8 +148,6 @@ namespace AntiqueTradingSimulator.UI
                     : TextHelper.Resolve(item.EventDescription, future: true);
             }
 
-            // A planted rumour reads exactly like a genuine one: no branch on Fake here. What marks
-            // the player's own is the badge and the note, not the words of the news itself.
             string intro = item.Type switch
             {
                 NewsType.Official => NewsWording.OfficialIntro,
@@ -180,8 +187,6 @@ namespace AntiqueTradingSimulator.UI
             if (item.IsDebunkNotice)
                 return "This notice reached every trader. Traders who believed the rumour have dropped it.";
 
-            // The news text is identical to a genuine rumour's, so what the player knows about their
-            // own rumour is said here, outside the wording.
             if (item.Type == NewsType.Fake && item.PlantedByPlayer)
                 return $"You planted this rumour (credibility {UIFormat.Percent(item.Credibility)}). " +
                        "Every trader receives it in the week it spreads. It is debunked when the claimed date passes.";

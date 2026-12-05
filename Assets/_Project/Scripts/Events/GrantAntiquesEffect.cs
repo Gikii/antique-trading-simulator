@@ -48,6 +48,15 @@ namespace AntiqueTradingSimulator.Events
         public ShippingZone DeliveryZone = ShippingZone.International;
         public TransportOption DeliveryOption = TransportOption.Standard;
 
+        /// <summary>The granted antiques are what the player is charged for.</summary>
+        public override void ContributeToQuote(PlayerEventQuote quote)
+        {
+            if (quote == null) return;
+
+            quote.AddGrant(ExpectedCount(), quote.FacetsOnly ? null : MatchingDefinitions(),
+                           RandomizeQuality ? -1f : Quality);
+        }
+
         public override void Apply(EventContext context)
         {
             var playerInventory = context.PlayerInventory;
@@ -77,9 +86,15 @@ namespace AntiqueTradingSimulator.Events
         {
         }
 
+        /// <summary>Reports the attribute the grant is pinned to, so news names it.</summary>
         public override NewsEventData CreateNewsData()
         {
-            return new NewsEventData(TargetScope.Other, AntiqueType, Country, Century, true);
+            TargetScope scope = !RandomizeAntiqueType ? TargetScope.AntiqueType
+                              : !RandomizeCountry ? TargetScope.Country
+                              : !RandomizeCentury ? TargetScope.Century
+                              : TargetScope.Other;
+
+            return new NewsEventData(scope, AntiqueType, Country, Century, true);
         }
 
         public override EventEffect Clone()
@@ -125,7 +140,11 @@ namespace AntiqueTradingSimulator.Events
             return true;
         }
 
-        private AntiqueDefinition PickDefinition()
+        /// <summary>
+        /// The definitions this grant draws from: every antique, narrowed by each attribute whose
+        /// Randomize flag is off.
+        /// </summary>
+        public List<AntiqueDefinition> MatchingDefinitions()
         {
             List<AntiqueDefinition> pool = AntiqueDatabase.GetAll();
 
@@ -135,6 +154,21 @@ namespace AntiqueTradingSimulator.Events
                 pool = pool.Where(d => d.Century == Century).ToList();
             if (!RandomizeCountry)
                 pool = pool.Where(d => d.Country == Country).ToList();
+
+            return pool;
+        }
+
+        /// <summary>Antiques this grant is expected to hand over, matching the roll in Apply.</summary>
+        public float ExpectedCount()
+        {
+            int min = Mathf.Max(0, Mathf.Min(MinCount, MaxCount));
+            int max = Mathf.Max(min, MaxCount);
+            return (min + max) * 0.5f;
+        }
+
+        private AntiqueDefinition PickDefinition()
+        {
+            List<AntiqueDefinition> pool = MatchingDefinitions();
 
             if (pool.Count == 0)
             {

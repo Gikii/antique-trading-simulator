@@ -27,7 +27,7 @@ MonoBehaviour:
   Annual: 0
   AnnualMonth: 12
   AnnualDay: 1
-  AllowedSeasons: 15
+  AllowedSeasons: -1
   FailureChance: 0.2
   CanBeFakeNews: 1
   CreateOfficialNews: 1
@@ -36,6 +36,7 @@ MonoBehaviour:
   RumorCredibility: 0.4
   CreateLeak: 1
   LeakCredibility: 0.8
+  CostMultiplier: 1
   Effects:
   - rid: 1280112333518012836
   - rid: 1280112333518012837

@@ -1,0 +1,2346 @@
+# =====================================================================================
+#  PLAYER EVENT PROPOSALS — Antique Trading Simulator
+# =====================================================================================
+#
+#  Templates for the "Create Event" modal (EventDatabase.GetAllByType(EventType.Player)).
+#  Import with Tools > Antique Trading Simulator > Events > Import Event Proposals,
+#  or right-click this file > Import Event Proposals From This File.
+#
+#  Two kinds of event, built on the shape of the existing
+#  PlayerEvent_ChngePloishSupply_GrantPolishAntique. Each one touches exactly ONE
+#  attribute value, in both of its effects:
+#
+#    SPONSOR   ChangeSupplyEffect  permSupplyChange +1   (lasting: more of it exists)
+#              GrantAntiquesEffect 1-2 antiques of that value
+#              DurationWeeks 1 and lead not player-chosen, as on the existing event, but
+#              the lead is 3-4 weeks, not 7-9.
+#              No event here lets the player pick its week: PlayerSelectsLeadTime is false
+#              throughout, so every lead is rolled inside its own min/max range.
+#              Announced, leaked (0.9) and gossiped about (0.5): funding an enterprise is
+#              public, and word gets out while it is being arranged.
+#              Patronage: the player pays a season's costs for first claim on the finds.
+#              The lasting supply is what the enterprise does to the world, not something
+#              the player buys — and it works against anything they already hold in that
+#              value. The cheap piece is the reason to do it; the glut is the price.
+#
+#    BUY UP    ChangeSupplyEffect  tempSupplyChange -1   (4 weeks: the trade runs short)
+#              GrantAntiquesEffect 1-2 antiques of that value
+#              No announcement — nobody publicises a retainer — but it leaks (0.85) and the
+#              trade gossips (0.45). A rumour reveals only one of the two effects.
+#              A buyer on retainer, reaching sellers ahead of the trade houses. Which
+#              pieces come back is the buyer's judgement, which is why only the targeted
+#              attribute is pinned and the rest of the grant is rolled.
+#              Quicker than a sponsorship: lead 2-4 weeks, rolled, not chosen — the buyer
+#              works at their own pace. The squeeze makes the granted pieces worth holding.
+#
+#  No demand effects and no second attribute. The player sees the event in their own feed
+#  the week they arrange it, in NewsPresentation.ArrangedColor, and it stays there until the
+#  event ends. What the other traders hear comes from the flags above, through the same
+#  machinery as a random event. AllowedSeasons stays All (seasons are not checked for Player
+#  events). FailureChance is left at 0, as on the existing event — it is the one knob
+#  only Player events roll (EventManager), so it is the place to add risk later — and the
+#  term to discount the price by, once player events are paid for.
+#
+#  In GrantAntiquesEffect only the Randomize flag of the targeted attribute is set to
+#  false; the other two stay random, so the grant pool is never empty. (The existing
+#  event sets Country: Poland but leaves RandomizeCountry true, so its filter is
+#  ignored and it grants from any country — worth fixing there.)
+#
+# -------------------------------------------------------------------------------------
+#  ONE EVENT PER VALUE PER KIND — 34 values x 2 = 68 events
+# -------------------------------------------------------------------------------------
+#  AntiqueType : Timepiece Furniture Painting Sculpture Jewellery Coin Book Textile
+#                Ceramics Arms                                      (Other = unset/any)
+#  Country     : England France Italy Germany Spain Portugal Netherlands Austria Russia
+#                China Japan India Turkey UnitedStates Poland        (Other = unset/any)
+#  Century     : XII XIII XIV XV XVI XVII XVIII XIX XX            (Unknown = unset/any)
+#
+#  Other and Unknown mean "unset" and are carried by no antique, so nothing targets them.
+#
+#  PlayerEvent_RaisePolandSupply_GrantPolandAntique is the existing event, renamed to the
+#  scheme above and with the grant filter actually applied, so the old
+#  PlayerEvent_ChngePloishSupply_GrantPolishAntique asset can be deleted after the import.
+#  (Importing under its old name instead would keep its Id, and its saves and schedules
+#  with it, at the cost of keeping the misspelling.)
+#
+#  Two notes on the data, not on the events:
+#   · No AntiqueDefinition has Century XX, so the two XX events move nothing and grant
+#     nothing until a 20th-century antique exists.
+#   · The quick reference in EventProposals.yaml lists AntiqueType values that are not in
+#     Market/AntiqueEnums.cs (Clock, Vase, Jewelry, Rug, Silverware, Ceramic, Porcelain,
+#     Mirror, Lamp, Weapon, Instrument, Toy). Only the ten above exist.
+#
+#  CreateEventModalUI shows maxVisibleTemplates (6) of these and warns about the rest.
+#  Since all 68 are two templates over 34 targets, a target picker in the modal would
+#  serve them better than 68 assets — see the note in the reply.
+# =====================================================================================
+
+Events:
+
+# ───────────────────────────────────────────────────────────────────────────────────
+#  SPONSOR — pay for more of one attribute value to exist, and keep a piece of it
+# ───────────────────────────────────────────────────────────────────────────────────
+
+#  By type
+
+- AssetName: PlayerEvent_RaiseTimepieceSupply_GrantTimepieceAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for Timepieces
+  Description: Pay for a season's search through attics, workshops and country sales for
+    old timepieces, and take first claim on whatever turns up. What the finders keep
+    goes to the salerooms, so timepieces stay easier to come by long after the search
+    ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Timepiece
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Timepiece
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseFurnitureSupply_GrantFurnitureAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for Furniture
+  Description: Pay for a season's search through attics, workshops and country sales for
+    old furniture, and take first claim on whatever turns up. What the finders keep goes
+    to the salerooms, so furniture stay easier to come by long after the search ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Furniture
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Furniture
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaisePaintingSupply_GrantPaintingAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for Paintings
+  Description: Pay for a season's search through attics, workshops and country sales for
+    old paintings, and take first claim on whatever turns up. What the finders keep goes
+    to the salerooms, so paintings stay easier to come by long after the search ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Painting
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Painting
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseSculptureSupply_GrantSculptureAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for Sculptures
+  Description: Pay for a season's search through attics, workshops and country sales for
+    old sculptures, and take first claim on whatever turns up. What the finders keep
+    goes to the salerooms, so sculptures stay easier to come by long after the search
+    ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Sculpture
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Sculpture
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseJewellerySupply_GrantJewelleryAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for Jewellery
+  Description: Pay for a season's search through attics, workshops and country sales for
+    old jewellery, and take first claim on whatever turns up. What the finders keep goes
+    to the salerooms, so jewellery stay easier to come by long after the search ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Jewellery
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Jewellery
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseCoinSupply_GrantCoinAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for Coins
+  Description: Pay for a season's search through attics, workshops and country sales for
+    old coins, and take first claim on whatever turns up. What the finders keep goes to
+    the salerooms, so coins stay easier to come by long after the search ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Coin
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Coin
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseBookSupply_GrantBookAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for Books
+  Description: Pay for a season's search through attics, workshops and country sales for
+    old books, and take first claim on whatever turns up. What the finders keep goes to
+    the salerooms, so books stay easier to come by long after the search ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Book
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Book
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseTextileSupply_GrantTextileAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for Textiles
+  Description: Pay for a season's search through attics, workshops and country sales for
+    old textiles, and take first claim on whatever turns up. What the finders keep goes
+    to the salerooms, so textiles stay easier to come by long after the search ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Textile
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Textile
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseCeramicsSupply_GrantCeramicsAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for Ceramics
+  Description: Pay for a season's search through attics, workshops and country sales for
+    old ceramics, and take first claim on whatever turns up. What the finders keep goes
+    to the salerooms, so ceramics stay easier to come by long after the search ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Ceramics
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Ceramics
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseArmsSupply_GrantArmsAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for Arms
+  Description: Pay for a season's search through attics, workshops and country sales for
+    old arms, and take first claim on whatever turns up. What the finders keep goes to
+    the salerooms, so arms stay easier to come by long after the search ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Arms
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Arms
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+#  By country
+
+- AssetName: PlayerEvent_RaiseEnglandSupply_GrantEnglandAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Dig in England
+  Description: Pay a season's costs for excavations in England and take first claim on
+    whatever comes out of the ground. What the diggers keep goes to the salerooms, so
+    English pieces stay easier to come by long after the season ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: England
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: England
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseFranceSupply_GrantFranceAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Dig in France
+  Description: Pay a season's costs for excavations in France and take first claim on
+    whatever comes out of the ground. What the diggers keep goes to the salerooms, so
+    French pieces stay easier to come by long after the season ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: France
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: France
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseItalySupply_GrantItalyAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Dig in Italy
+  Description: Pay a season's costs for excavations in Italy and take first claim on
+    whatever comes out of the ground. What the diggers keep goes to the salerooms, so
+    Italian pieces stay easier to come by long after the season ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Italy
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Italy
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseGermanySupply_GrantGermanyAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Dig in Germany
+  Description: Pay a season's costs for excavations in Germany and take first claim on
+    whatever comes out of the ground. What the diggers keep goes to the salerooms, so
+    German pieces stay easier to come by long after the season ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Germany
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Germany
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseSpainSupply_GrantSpainAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Dig in Spain
+  Description: Pay a season's costs for excavations in Spain and take first claim on
+    whatever comes out of the ground. What the diggers keep goes to the salerooms, so
+    Spanish pieces stay easier to come by long after the season ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Spain
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Spain
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaisePortugalSupply_GrantPortugalAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Dig in Portugal
+  Description: Pay a season's costs for excavations in Portugal and take first claim on
+    whatever comes out of the ground. What the diggers keep goes to the salerooms, so
+    Portuguese pieces stay easier to come by long after the season ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Portugal
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Portugal
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseNetherlandsSupply_GrantNetherlandsAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Dig in the Netherlands
+  Description: Pay a season's costs for excavations in the Netherlands and take first
+    claim on whatever comes out of the ground. What the diggers keep goes to the
+    salerooms, so Dutch pieces stay easier to come by long after the season ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Netherlands
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Netherlands
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseAustriaSupply_GrantAustriaAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Dig in Austria
+  Description: Pay a season's costs for excavations in Austria and take first claim on
+    whatever comes out of the ground. What the diggers keep goes to the salerooms, so
+    Austrian pieces stay easier to come by long after the season ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Austria
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Austria
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseRussiaSupply_GrantRussiaAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Dig in Russia
+  Description: Pay a season's costs for excavations in Russia and take first claim on
+    whatever comes out of the ground. What the diggers keep goes to the salerooms, so
+    Russian pieces stay easier to come by long after the season ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Russia
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Russia
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseChinaSupply_GrantChinaAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Dig in China
+  Description: Pay a season's costs for excavations in China and take first claim on
+    whatever comes out of the ground. What the diggers keep goes to the salerooms, so
+    Chinese pieces stay easier to come by long after the season ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: China
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: China
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseJapanSupply_GrantJapanAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Dig in Japan
+  Description: Pay a season's costs for excavations in Japan and take first claim on
+    whatever comes out of the ground. What the diggers keep goes to the salerooms, so
+    Japanese pieces stay easier to come by long after the season ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Japan
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Japan
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseIndiaSupply_GrantIndiaAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Dig in India
+  Description: Pay a season's costs for excavations in India and take first claim on
+    whatever comes out of the ground. What the diggers keep goes to the salerooms, so
+    Indian pieces stay easier to come by long after the season ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: India
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: India
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseTurkeySupply_GrantTurkeyAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Dig in Turkey
+  Description: Pay a season's costs for excavations in Turkey and take first claim on
+    whatever comes out of the ground. What the diggers keep goes to the salerooms, so
+    Turkish pieces stay easier to come by long after the season ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Turkey
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Turkey
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseUnitedStatesSupply_GrantUnitedStatesAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Dig in the United States
+  Description: Pay a season's costs for excavations in the United States and take first
+    claim on whatever comes out of the ground. What the diggers keep goes to the
+    salerooms, so American pieces stay easier to come by long after the season ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: UnitedStates
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: UnitedStates
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaisePolandSupply_GrantPolandAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Dig in Poland
+  Description: Pay a season's costs for excavations in Poland and take first claim on
+    whatever comes out of the ground. What the diggers keep goes to the salerooms, so
+    Polish pieces stay easier to come by long after the season ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Poland
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Poland
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+#  By century
+
+- AssetName: PlayerEvent_RaiseXIISupply_GrantXIIAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for XII Century Pieces
+  Description: Endow a season's search for XII century pieces and take first claim on
+    whatever is found. What the searchers keep goes to the salerooms, so XII century
+    pieces stay easier to come by long after the search ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XII
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XII
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseXIIISupply_GrantXIIIAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for XIII Century Pieces
+  Description: Endow a season's search for XIII century pieces and take first claim on
+    whatever is found. What the searchers keep goes to the salerooms, so XIII century
+    pieces stay easier to come by long after the search ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XIII
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XIII
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseXIVSupply_GrantXIVAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for XIV Century Pieces
+  Description: Endow a season's search for XIV century pieces and take first claim on
+    whatever is found. What the searchers keep goes to the salerooms, so XIV century
+    pieces stay easier to come by long after the search ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XIV
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XIV
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseXVSupply_GrantXVAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for XV Century Pieces
+  Description: Endow a season's search for XV century pieces and take first claim on
+    whatever is found. What the searchers keep goes to the salerooms, so XV century
+    pieces stay easier to come by long after the search ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XV
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XV
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseXVISupply_GrantXVIAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for XVI Century Pieces
+  Description: Endow a season's search for XVI century pieces and take first claim on
+    whatever is found. What the searchers keep goes to the salerooms, so XVI century
+    pieces stay easier to come by long after the search ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XVI
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XVI
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseXVIISupply_GrantXVIIAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for XVII Century Pieces
+  Description: Endow a season's search for XVII century pieces and take first claim on
+    whatever is found. What the searchers keep goes to the salerooms, so XVII century
+    pieces stay easier to come by long after the search ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XVII
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XVII
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseXVIIISupply_GrantXVIIIAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for XVIII Century Pieces
+  Description: Endow a season's search for XVIII century pieces and take first claim on
+    whatever is found. What the searchers keep goes to the salerooms, so XVIII century
+    pieces stay easier to come by long after the search ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XVIII
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XVIII
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseXIXSupply_GrantXIXAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for XIX Century Pieces
+  Description: Endow a season's search for XIX century pieces and take first claim on
+    whatever is found. What the searchers keep goes to the salerooms, so XIX century
+    pieces stay easier to come by long after the search ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XIX
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XIX
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_RaiseXXSupply_GrantXXAntiques
+  Tendency: Opportunity
+  DisplayName: Sponsor a Search for XX Century Pieces
+  Description: Endow a season's search for XX century pieces and take first claim on
+    whatever is found. What the searchers keep goes to the salerooms, so XX century
+    pieces stay easier to come by long after the search ends.
+  EventType: Player
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: true
+  CreateRumour: true
+  RumorCredibility: 0.5
+  CreateLeak: true
+  LeakCredibility: 0.9
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XX
+      tempSupplyChange: 0
+      permSupplyChange: 1
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XX
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+
+# ───────────────────────────────────────────────────────────────────────────────────
+#  BUY UP — take one attribute value off the market for a while, and keep what you bought
+# ───────────────────────────────────────────────────────────────────────────────────
+
+#  By type
+
+- AssetName: PlayerEvent_LowerTimepieceSupply_GrantTimepieceAntiques
+  Tendency: Up
+  DisplayName: Buy Up Stock of Timepieces
+  Description: Put a buyer on retainer to reach old timepieces before the trade houses
+    do. What comes back is the buyer's choice and not yours, and timepieces are scarce
+    in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Timepiece
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Timepiece
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerFurnitureSupply_GrantFurnitureAntiques
+  Tendency: Up
+  DisplayName: Buy Up Stock of Furniture
+  Description: Put a buyer on retainer to reach old furniture before the trade houses
+    do. What comes back is the buyer's choice and not yours, and furniture are scarce in
+    the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Furniture
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Furniture
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerPaintingSupply_GrantPaintingAntiques
+  Tendency: Up
+  DisplayName: Buy Up Stock of Paintings
+  Description: Put a buyer on retainer to reach old paintings before the trade houses
+    do. What comes back is the buyer's choice and not yours, and paintings are scarce in
+    the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Painting
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Painting
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerSculptureSupply_GrantSculptureAntiques
+  Tendency: Up
+  DisplayName: Buy Up Stock of Sculptures
+  Description: Put a buyer on retainer to reach old sculptures before the trade houses
+    do. What comes back is the buyer's choice and not yours, and sculptures are scarce
+    in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Sculpture
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Sculpture
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerJewellerySupply_GrantJewelleryAntiques
+  Tendency: Up
+  DisplayName: Buy Up Stock of Jewellery
+  Description: Put a buyer on retainer to reach old jewellery before the trade houses
+    do. What comes back is the buyer's choice and not yours, and jewellery are scarce in
+    the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Jewellery
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Jewellery
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerCoinSupply_GrantCoinAntiques
+  Tendency: Up
+  DisplayName: Buy Up Stock of Coins
+  Description: Put a buyer on retainer to reach old coins before the trade houses do.
+    What comes back is the buyer's choice and not yours, and coins are scarce in the
+    salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Coin
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Coin
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerBookSupply_GrantBookAntiques
+  Tendency: Up
+  DisplayName: Buy Up Stock of Books
+  Description: Put a buyer on retainer to reach old books before the trade houses do.
+    What comes back is the buyer's choice and not yours, and books are scarce in the
+    salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Book
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Book
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerTextileSupply_GrantTextileAntiques
+  Tendency: Up
+  DisplayName: Buy Up Stock of Textiles
+  Description: Put a buyer on retainer to reach old textiles before the trade houses do.
+    What comes back is the buyer's choice and not yours, and textiles are scarce in the
+    salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Textile
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Textile
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerCeramicsSupply_GrantCeramicsAntiques
+  Tendency: Up
+  DisplayName: Buy Up Stock of Ceramics
+  Description: Put a buyer on retainer to reach old ceramics before the trade houses do.
+    What comes back is the buyer's choice and not yours, and ceramics are scarce in the
+    salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Ceramics
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Ceramics
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerArmsSupply_GrantArmsAntiques
+  Tendency: Up
+  DisplayName: Buy Up Stock of Arms
+  Description: Put a buyer on retainer to reach old arms before the trade houses do.
+    What comes back is the buyer's choice and not yours, and arms are scarce in the
+    salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: AntiqueType
+      AntiqueType: Arms
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeAntiqueType: false
+      AntiqueType: Arms
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+#  By country
+
+- AssetName: PlayerEvent_LowerEnglandSupply_GrantEnglandAntiques
+  Tendency: Up
+  DisplayName: Buy Up English Stock
+  Description: Put a buyer on retainer in England to reach the sellers before the trade
+    houses do. What comes back is the buyer's choice and not yours, and English pieces
+    are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: England
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: England
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerFranceSupply_GrantFranceAntiques
+  Tendency: Up
+  DisplayName: Buy Up French Stock
+  Description: Put a buyer on retainer in France to reach the sellers before the trade
+    houses do. What comes back is the buyer's choice and not yours, and French pieces
+    are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: France
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: France
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerItalySupply_GrantItalyAntiques
+  Tendency: Up
+  DisplayName: Buy Up Italian Stock
+  Description: Put a buyer on retainer in Italy to reach the sellers before the trade
+    houses do. What comes back is the buyer's choice and not yours, and Italian pieces
+    are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Italy
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Italy
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerGermanySupply_GrantGermanyAntiques
+  Tendency: Up
+  DisplayName: Buy Up German Stock
+  Description: Put a buyer on retainer in Germany to reach the sellers before the trade
+    houses do. What comes back is the buyer's choice and not yours, and German pieces
+    are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Germany
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Germany
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerSpainSupply_GrantSpainAntiques
+  Tendency: Up
+  DisplayName: Buy Up Spanish Stock
+  Description: Put a buyer on retainer in Spain to reach the sellers before the trade
+    houses do. What comes back is the buyer's choice and not yours, and Spanish pieces
+    are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Spain
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Spain
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerPortugalSupply_GrantPortugalAntiques
+  Tendency: Up
+  DisplayName: Buy Up Portuguese Stock
+  Description: Put a buyer on retainer in Portugal to reach the sellers before the trade
+    houses do. What comes back is the buyer's choice and not yours, and Portuguese
+    pieces are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Portugal
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Portugal
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerNetherlandsSupply_GrantNetherlandsAntiques
+  Tendency: Up
+  DisplayName: Buy Up Dutch Stock
+  Description: Put a buyer on retainer in the Netherlands to reach the sellers before
+    the trade houses do. What comes back is the buyer's choice and not yours, and Dutch
+    pieces are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Netherlands
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Netherlands
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerAustriaSupply_GrantAustriaAntiques
+  Tendency: Up
+  DisplayName: Buy Up Austrian Stock
+  Description: Put a buyer on retainer in Austria to reach the sellers before the trade
+    houses do. What comes back is the buyer's choice and not yours, and Austrian pieces
+    are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Austria
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Austria
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerRussiaSupply_GrantRussiaAntiques
+  Tendency: Up
+  DisplayName: Buy Up Russian Stock
+  Description: Put a buyer on retainer in Russia to reach the sellers before the trade
+    houses do. What comes back is the buyer's choice and not yours, and Russian pieces
+    are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Russia
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Russia
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerChinaSupply_GrantChinaAntiques
+  Tendency: Up
+  DisplayName: Buy Up Chinese Stock
+  Description: Put a buyer on retainer in China to reach the sellers before the trade
+    houses do. What comes back is the buyer's choice and not yours, and Chinese pieces
+    are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: China
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: China
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerJapanSupply_GrantJapanAntiques
+  Tendency: Up
+  DisplayName: Buy Up Japanese Stock
+  Description: Put a buyer on retainer in Japan to reach the sellers before the trade
+    houses do. What comes back is the buyer's choice and not yours, and Japanese pieces
+    are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Japan
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Japan
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerIndiaSupply_GrantIndiaAntiques
+  Tendency: Up
+  DisplayName: Buy Up Indian Stock
+  Description: Put a buyer on retainer in India to reach the sellers before the trade
+    houses do. What comes back is the buyer's choice and not yours, and Indian pieces
+    are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: India
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: India
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerTurkeySupply_GrantTurkeyAntiques
+  Tendency: Up
+  DisplayName: Buy Up Turkish Stock
+  Description: Put a buyer on retainer in Turkey to reach the sellers before the trade
+    houses do. What comes back is the buyer's choice and not yours, and Turkish pieces
+    are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Turkey
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Turkey
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerUnitedStatesSupply_GrantUnitedStatesAntiques
+  Tendency: Up
+  DisplayName: Buy Up American Stock
+  Description: Put a buyer on retainer in the United States to reach the sellers before
+    the trade houses do. What comes back is the buyer's choice and not yours, and
+    American pieces are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: UnitedStates
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: UnitedStates
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerPolandSupply_GrantPolandAntiques
+  Tendency: Up
+  DisplayName: Buy Up Polish Stock
+  Description: Put a buyer on retainer in Poland to reach the sellers before the trade
+    houses do. What comes back is the buyer's choice and not yours, and Polish pieces
+    are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Country
+      Country: Poland
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCountry: false
+      Country: Poland
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+#  By century
+
+- AssetName: PlayerEvent_LowerXIISupply_GrantXIIAntiques
+  Tendency: Up
+  DisplayName: Buy Up XII Century Stock
+  Description: Put a buyer on retainer to reach XII century pieces before the trade
+    houses do. What comes back is the buyer's choice and not yours, and XII century
+    pieces are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XII
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XII
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerXIIISupply_GrantXIIIAntiques
+  Tendency: Up
+  DisplayName: Buy Up XIII Century Stock
+  Description: Put a buyer on retainer to reach XIII century pieces before the trade
+    houses do. What comes back is the buyer's choice and not yours, and XIII century
+    pieces are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XIII
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XIII
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerXIVSupply_GrantXIVAntiques
+  Tendency: Up
+  DisplayName: Buy Up XIV Century Stock
+  Description: Put a buyer on retainer to reach XIV century pieces before the trade
+    houses do. What comes back is the buyer's choice and not yours, and XIV century
+    pieces are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XIV
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XIV
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerXVSupply_GrantXVAntiques
+  Tendency: Up
+  DisplayName: Buy Up XV Century Stock
+  Description: Put a buyer on retainer to reach XV century pieces before the trade
+    houses do. What comes back is the buyer's choice and not yours, and XV century
+    pieces are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XV
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XV
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerXVISupply_GrantXVIAntiques
+  Tendency: Up
+  DisplayName: Buy Up XVI Century Stock
+  Description: Put a buyer on retainer to reach XVI century pieces before the trade
+    houses do. What comes back is the buyer's choice and not yours, and XVI century
+    pieces are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XVI
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XVI
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerXVIISupply_GrantXVIIAntiques
+  Tendency: Up
+  DisplayName: Buy Up XVII Century Stock
+  Description: Put a buyer on retainer to reach XVII century pieces before the trade
+    houses do. What comes back is the buyer's choice and not yours, and XVII century
+    pieces are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XVII
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XVII
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerXVIIISupply_GrantXVIIIAntiques
+  Tendency: Up
+  DisplayName: Buy Up XVIII Century Stock
+  Description: Put a buyer on retainer to reach XVIII century pieces before the trade
+    houses do. What comes back is the buyer's choice and not yours, and XVIII century
+    pieces are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XVIII
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XVIII
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerXIXSupply_GrantXIXAntiques
+  Tendency: Up
+  DisplayName: Buy Up XIX Century Stock
+  Description: Put a buyer on retainer to reach XIX century pieces before the trade
+    houses do. What comes back is the buyer's choice and not yours, and XIX century
+    pieces are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XIX
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XIX
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+
+- AssetName: PlayerEvent_LowerXXSupply_GrantXXAntiques
+  Tendency: Up
+  DisplayName: Buy Up XX Century Stock
+  Description: Put a buyer on retainer to reach XX century pieces before the trade
+    houses do. What comes back is the buyer's choice and not yours, and XX century
+    pieces are scarce in the salerooms while the work lasts.
+  EventType: Player
+  DurationWeeks: 4
+  MinLeadWeeks: 2
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: false
+  CanBeFakeNews: false
+  CreateOfficialNews: false
+  CreateRumour: true
+  RumorCredibility: 0.45
+  CreateLeak: true
+  LeakCredibility: 0.85
+  Effects:
+    - Effect: ChangeSupplyEffect
+      Scope: Century
+      Century: XX
+      tempSupplyChange: -1
+      permSupplyChange: 0
+    - Effect: GrantAntiquesEffect
+      MinCount: 1
+      MaxCount: 2
+      RandomizeCentury: false
+      Century: XX
+      RandomizeQuality: true
+      DeliverViaTransport: true
+      DeliveryZone: International
+      DeliveryOption: Standard
+

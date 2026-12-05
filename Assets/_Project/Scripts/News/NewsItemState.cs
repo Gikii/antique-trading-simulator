@@ -24,6 +24,8 @@ namespace AntiqueTradingSimulator.News
         public bool Debunked;
         public bool PlayerSuspectsFake;
         public string DebunksNewsId;
+        public bool ArrangedByPlayer;
+        public int VisibleUntilWeek = NewsItem.NoLimit;
 
         public static NewsItemState Capture(NewsItem news)
         {
@@ -44,7 +46,9 @@ namespace AntiqueTradingSimulator.News
                 PlantedBy = news.PlantedBy,
                 Debunked = news.Debunked,
                 PlayerSuspectsFake = news.PlayerSuspectsFake,
-                DebunksNewsId = news.DebunksNewsId
+                DebunksNewsId = news.DebunksNewsId,
+                ArrangedByPlayer = news.ArrangedByPlayer,
+                VisibleUntilWeek = news.VisibleUntilWeek
             };
         }
 
@@ -63,7 +67,9 @@ namespace AntiqueTradingSimulator.News
             PlantedBy = PlantedBy,
             Debunked = Debunked,
             PlayerSuspectsFake = PlayerSuspectsFake,
-            DebunksNewsId = DebunksNewsId
+            DebunksNewsId = DebunksNewsId,
+            ArrangedByPlayer = ArrangedByPlayer,
+            VisibleUntilWeek = VisibleUntilWeek
         };
     }
 }

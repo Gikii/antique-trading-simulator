@@ -1,0 +1,69 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f23c17f38b81dc743a45ab1859a6b707, type: 3}
+  m_Name: PlayerEvent_RaiseFurnitureSupply_GrantFurnitureAntiques
+  m_EditorClassIdentifier: Assembly-CSharp::AntiqueTradingSimulator.Events.EventDefinition
+  id: 127d7682d63e497385227324665d7cde
+  DisplayName: Sponsor a Search for Furniture
+  EventType: 3
+  Description: Pay for a season's search through attics, workshops and country sales
+    for old furniture, and take first claim on whatever turns up. What the finders
+    keep goes to the salerooms, so furniture stay easier to come by long after the
+    search ends.
+  DurationWeeks: 1
+  MinLeadWeeks: 3
+  MaxLeadWeeks: 4
+  PlayerSelectsLeadTime: 0
+  Annual: 0
+  AnnualMonth: 12
+  AnnualDay: 1
+  AllowedSeasons: 15
+  FailureChance: 0
+  CanBeFakeNews: 0
+  CreateOfficialNews: 1
+  OfficialAnnouncementWeeksBefore: 1
+  CreateRumour: 1
+  RumorCredibility: 0.5
+  CreateLeak: 1
+  LeakCredibility: 0.9
+  CostMultiplier: 1
+  Effects:
+  - rid: 2734443748100931654
+  - rid: 2734443748100931655
+  references:
+    version: 2
+    RefIds:
+    - rid: 2734443748100931654
+      type: {class: ChangeSupplyEffect, ns: AntiqueTradingSimulator.Events, asm: Assembly-CSharp}
+      data:
+        Scope: 0
+        AntiqueType: 2
+        Country: 0
+        Century: 0
+        tempSupplyChange: 0
+        permSupplyChange: 1
+    - rid: 2734443748100931655
+      type: {class: GrantAntiquesEffect, ns: AntiqueTradingSimulator.Events, asm: Assembly-CSharp}
+      data:
+        MinCount: 1
+        MaxCount: 2
+        RandomizeAntiqueType: 0
+        AntiqueType: 2
+        RandomizeCentury: 1
+        Century: 0
+        RandomizeCountry: 1
+        Country: 0
+        RandomizeQuality: 1
+        Quality: 1
+        DeliverViaTransport: 1
+        DeliveryZone: 2
+        DeliveryOption: 1
