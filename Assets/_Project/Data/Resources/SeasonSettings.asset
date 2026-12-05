@@ -1,0 +1,130 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cdcb1d2e314bdd74aa17c87640f590eb, type: 3}
+  m_Name: SeasonSettings
+  m_EditorClassIdentifier: Assembly-CSharp::AntiqueTradingSimulator.Seasons.SeasonSettings
+  Spring:
+    Description: "Society returns to town and estates come to market after the winter
+      \u2014 furniture and paintings are sought after. Thaw and spring rains flood
+      the country roads, holding up inland deliveries."
+    Local:
+      DelayChance: 0.05
+      EarlyChance: 0
+    Domestic:
+      DelayChance: 0.2
+      EarlyChance: 0
+    International:
+      DelayChance: 0.1
+      EarlyChance: 0.05
+    DamageChanceMultiplier: 1.2
+    TransportCostMultiplier: 1
+    NpcActivity: 1.1
+    CollectorChance: 1.1
+    NewListings: 1.15
+    Demand:
+    - Type: 2
+      Multiplier: 1.1
+    - Type: 3
+      Multiplier: 1.1
+  Summer:
+    Description: "The London Season: collectors are in town, exhibitions are open,
+      and paintings and garden sculpture sell well. Dry roads and calm seas \u2014
+      shipments may even arrive early, but busy carriers charge more."
+    Local:
+      DelayChance: 0
+      EarlyChance: 0
+    Domestic:
+      DelayChance: 0.05
+      EarlyChance: 0.1
+    International:
+      DelayChance: 0.05
+      EarlyChance: 0.2
+    DamageChanceMultiplier: 1
+    TransportCostMultiplier: 1.1
+    NpcActivity: 1.2
+    CollectorChance: 1.25
+    NewListings: 1
+    Demand:
+    - Type: 3
+      Multiplier: 1.15
+    - Type: 4
+      Multiplier: 1.15
+    - Type: 9
+      Multiplier: 0.95
+  Autumn:
+    Description: Society leaves for the country and the market quietens, though coin
+      and clock collectors stay busy. Gales on the Channel and the North Sea, and
+      railways busy with the harvest.
+    Local:
+      DelayChance: 0.05
+      EarlyChance: 0
+    Domestic:
+      DelayChance: 0.15
+      EarlyChance: 0
+    International:
+      DelayChance: 0.3
+      EarlyChance: 0
+    DamageChanceMultiplier: 1.25
+    TransportCostMultiplier: 1
+    NpcActivity: 0.85
+    CollectorChance: 0.8
+    NewListings: 0.9
+    Demand:
+    - Type: 6
+      Multiplier: 1.1
+    - Type: 1
+      Multiplier: 1.05
+    - Type: 3
+      Multiplier: 0.95
+  Winter:
+    Description: "Christmas buyers want porcelain and clocks, while few sellers bring
+      anything to market. Snow, ice and frozen ports \u2014 expect delays, and fragile
+      pieces break more easily."
+    Local:
+      DelayChance: 0.15
+      EarlyChance: 0
+    Domestic:
+      DelayChance: 0.3
+      EarlyChance: 0
+    International:
+      DelayChance: 0.45
+      EarlyChance: 0
+    DamageChanceMultiplier: 1.5
+    TransportCostMultiplier: 1.15
+    NpcActivity: 0.9
+    CollectorChance: 1
+    NewListings: 0.8
+    Demand:
+    - Type: 9
+      Multiplier: 1.2
+    - Type: 1
+      Multiplier: 1.15
+    - Type: 2
+      Multiplier: 0.95
+    - Type: 4
+      Multiplier: 0.85
+  MildChance: 0.25
+  HarshChance: 0.25
+  Mild:
+    DelayMultiplier: 0.5
+    EarlyMultiplier: 1.5
+    DamageMultiplier: 0.8
+  Harsh:
+    DelayMultiplier: 1.6
+    EarlyMultiplier: 0.5
+    DamageMultiplier: 1.3
+  ForecastLeadWeeks: 3
+  AlmanacAccuracy: 0.6
+  InsiderAccuracy: 0.9
+  EconomyDelayFactor: 1.25
+  StandardDelayFactor: 1
+  ExpressDelayFactor: 0.5

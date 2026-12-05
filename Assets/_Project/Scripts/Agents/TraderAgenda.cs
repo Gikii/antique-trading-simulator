@@ -9,8 +9,8 @@ namespace AntiqueTradingSimulator.Agents
     {
         /// <summary>A contract is short of pieces and the deadline is close.</summary>
         FillContract,
-        /// <summary>A holding has reached its target, its stop or its fade.</summary>
-        ExitPosition,
+        /// <summary>A holding has to go now: its stop, its thesis or believed news says so.</summary>
+        LiquidatePosition,
         /// <summary>A workshop stay or a planned contract step is due.</summary>
         ExecutePlan,
         /// <summary>The outlook says a facet is cheap; buy into it.</summary>
@@ -27,7 +27,9 @@ namespace AntiqueTradingSimulator.Agents
         FreeSpace,
         /// <summary>More capacity is worth buying.</summary>
         Invest,
-        PlantRumour
+        PlantRumour,
+        /// <summary>One round of the stock: display what is ready, mark down what has lingered.</summary>
+        ReviewStock
     }
 
     /// <summary>One intention from the weekly review, with what justified it and what it may spend.</summary>
@@ -178,20 +180,24 @@ namespace AntiqueTradingSimulator.Agents
             _items.RemoveAll(i => i.TargetId == targetId);
         }
 
-        /// <summary>The order used when a profile names none, and for intents it leaves out.</summary>
+        /// <summary>
+        /// The order used when a profile names none, and for intents it leaves out: obligations,
+        /// then the one round of the stock, then the ways of putting money to work.
+        /// </summary>
         private static int DefaultRankOf(Intent intent) => intent switch
         {
             Intent.FillContract => 0,
             Intent.ExecutePlan => 1,
             Intent.RaiseCash => 2,
             Intent.FreeSpace => 3,
-            Intent.ExitPosition => 4,
-            Intent.TakeContract => 5,
-            Intent.OpenPosition => 6,
-            Intent.TakeBargain => 7,
-            Intent.SendToWorkshop => 8,
-            Intent.Invest => 9,
-            _ => 10
+            Intent.LiquidatePosition => 4,
+            Intent.ReviewStock => 5,
+            Intent.TakeContract => 6,
+            Intent.SendToWorkshop => 7,
+            Intent.TakeBargain => 8,
+            Intent.OpenPosition => 9,
+            Intent.Invest => 10,
+            _ => 11
         };
     }
 }

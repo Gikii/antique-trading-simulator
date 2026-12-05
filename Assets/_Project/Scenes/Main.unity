@@ -43710,10 +43710,10 @@ MonoBehaviour:
   longTermDemandCap: 0.3
   tradeDemandImpulse: 0.1
   expiredListingsRestoreDemand: 0
-  initialListingCount: 12
+  initialListingCount: 16
   newListingsPerWeek: 6
-  anonymousListingLifetimeWeeks: 14
-  collectorSettings: {fileID: 0}
+  anonymousListingLifetimeWeeks: 12
+  collectorSettings: {fileID: 11400000, guid: ae364589693b1c14db9b3ab6a82e284b, type: 2}
 --- !u!114 &398503184
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -43736,7 +43736,7 @@ MonoBehaviour:
   startMonth: 4
   startDay: 21
   campaignLength: 104
-  seasonSettings: {fileID: 0}
+  seasonSettings: {fileID: 11400000, guid: 3727042a3fdb6994f9762775a25807b9, type: 2}
 --- !u!4 &398503185
 Transform:
   m_ObjectHideFlags: 0
@@ -43788,25 +43788,25 @@ MonoBehaviour:
   economyManager: {fileID: 398503183}
   timeManager: {fileID: 398503184}
   transportManager: {fileID: 0}
-  contractsGeneratedPerWeek: 1
+  contractsGeneratedPerWeek: 2
   maxActiveContracts: 15
   initialContractCount: 10
   minQuantity: 1
   maxQuantity: 5
-  minDurationWeeks: 1
+  minDurationWeeks: 3
   maxDurationWeeks: 10
   pairedRequirementChance: 0.35
   minTypesForPair: 2
-  supplyShareForContract: 0.8
+  supplyShareForContract: 0.7
   maxGenerationAttempts: 8
   maxCostOverValueFloor: 2
   demandPerRequestedPiece: 0.25
   maxContractDemandPerType: 1.5
   minRewardMultiplier: 1.1
-  maxRewardMultiplier: 1.6
+  maxRewardMultiplier: 1.5
   maxUrgencyBonusMultiplier: 1.5
   deliverySafetyWeeks: 1
-  priceRewardFromMarketStock: 1
+  priceRewardFromMarketStock: 0
   rewardFloorOverMarketCost: 1.1
   standardMinTier: 50
   standardMaxTier: 90
@@ -43881,7 +43881,7 @@ MonoBehaviour:
   - speculator
   - investor
   - investor
-  - novice
+  - conservator
   defaultStartingCash: 135
   reputationSettings: {fileID: 0}
   warehouseSettings: {fileID: 0}

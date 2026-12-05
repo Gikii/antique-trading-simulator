@@ -23,6 +23,8 @@ MonoBehaviour:
   PreferredCenturies: 
   ActionsPerPeriod: 5
   ContractSlotShare: 0.8
+  MaxStockReviewItems: 0
+  IntentOrder: 
   MinBargainScore: 0.08
   AccessLevel: 2
   RumorTrust: 0.2
@@ -42,7 +44,7 @@ MonoBehaviour:
   ConditionPremium: 0
   NeverSells: 0
   ProfitTargetMultiplier: 1.5
-  MinHoldingWeeksBeforeSell: 10
+  MinHoldingWeeksBeforeSell: 4
   PatientSellAfterWeeks: 12
   PatientProfitMultiplier: 1.15
   StopLossMultiplier: 0

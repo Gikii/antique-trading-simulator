@@ -124,9 +124,13 @@ namespace AntiqueTradingSimulator.Agents
         /// <summary>Last week's agenda as the slots left it, kept for the diagnostics.</summary>
         private readonly List<AgendaItem> _spentAgenda = new();
 
-        /// <summary>Holdings with a reason to sell, gathered each week before the exit cap is applied.</summary>
-        private readonly List<(float Weight, string HoldingId, string Name, Position Plan, DisposalReason Reason)>
-            _exitCandidates = new();
+        /// <summary>Holdings that only want displaying or marking down, for the weekly stock round.</summary>
+        private readonly List<(float Weight, string HoldingId, Position Plan, DisposalReason Reason)>
+            _routineDisposals = new();
+
+        /// <summary>Holdings that have to go now, gathered in the same pass as the routine ones.</summary>
+        private readonly List<(float Weight, string HoldingId, Position Plan, DisposalReason Reason)>
+            _urgentDisposals = new();
 
         /// <summary>
         /// Last week's intentions with their executed and skipped state, for the diagnostics.
@@ -848,7 +852,7 @@ namespace AntiqueTradingSimulator.Agents
                 _agenda.Add(Intent.FreeSpace, null, 0f, week, 70f,
                     $"warehouse over capacity ({Inventory.UsedSlots}/{Inventory.Capacity})");
 
-            AddExitItems(week, profile);
+            AddDisposalItems(week, profile);
 
             if (profile.TakesContracts)
                 _agenda.Add(Intent.TakeContract, null, _weekBudget, week, 10f, "looking at the contract board");
@@ -870,12 +874,41 @@ namespace AntiqueTradingSimulator.Agents
             _agenda.Sort();
         }
 
-        /// <summary>One exit item per holding the trader has a reason to be rid of.</summary>
-        private void AddExitItems(int week, NpcBehaviorProfile profile)
+        /// <summary>
+        /// One item per holding that has to go now, and a single stock round for everything that
+        /// only wants displaying or marking down.
+        /// </summary>
+        private void AddDisposalItems(int week, NpcBehaviorProfile profile)
         {
-            if (profile.NeverSells || _economyManager.Market == null) return;
+            GatherDisposals(week, profile);
 
-            _exitCandidates.Clear();
+            for (int i = 0; i < _urgentDisposals.Count; i++)
+            {
+                var candidate = _urgentDisposals[i];
+                var holding = Inventory.GetHolding(candidate.HoldingId);
+                if (holding == null) continue;
+
+                _agenda.Add(Intent.LiquidatePosition, candidate.HoldingId, 0f, week, candidate.Weight,
+                    $"{holding.Name}: {RationaleFor(candidate.Reason, holding, candidate.Plan, week)}",
+                    candidate.Reason);
+            }
+
+            if (_routineDisposals.Count == 0) return;
+
+            _agenda.Add(Intent.ReviewStock, null, 0f, week, _routineDisposals[0].Weight,
+                $"going round the stock: {_routineDisposals.Count} to price");
+        }
+
+        /// <summary>
+        /// Walks the holdings that are free to sell and sorts every reason to be rid of one into the
+        /// urgent list or the routine list, strongest reason first.
+        /// </summary>
+        private void GatherDisposals(int week, NpcBehaviorProfile profile)
+        {
+            _urgentDisposals.Clear();
+            _routineDisposals.Clear();
+
+            if (profile.NeverSells || _economyManager.Market == null) return;
 
             foreach (var pair in Inventory.Holdings)
             {
@@ -894,31 +927,34 @@ namespace AntiqueTradingSimulator.Agents
 
                 if (reason == DisposalReason.None) continue;
 
-                _agenda.Add(Intent.ExitPosition, holding.Id, 0f, week, ExitWeightOf(reason),
-                    $"{holding.Name}: {RationaleFor(reason, holding, plan, week)}", reason);
+                // A trader with no shop window has to carry every piece out itself, so none of its
+                // disposals is routine.
+                var waiting = !profile.ListsOnMarket || IsUrgentDisposal(reason)
+                    ? _urgentDisposals
+                    : _routineDisposals;
+
+                waiting.Add((ExitWeightOf(reason), holding.Id, plan, reason));
             }
 
-            _exitCandidates.Sort((a, b) =>
+            SortDisposals(_urgentDisposals);
+            SortDisposals(_routineDisposals);
+        }
+
+        /// <summary>Strongest reason first, then by id, so two equal reasons keep their order between runs.</summary>
+        private static void SortDisposals(
+            List<(float Weight, string HoldingId, Position Plan, DisposalReason Reason)> candidates) =>
+            candidates.Sort((a, b) =>
             {
                 int byWeight = b.Weight.CompareTo(a.Weight);
                 return byWeight != 0 ? byWeight : string.CompareOrdinal(a.HoldingId, b.HoldingId);
             });
 
-            //int cap = profile.MaxExitItemsPerWeek > 0 ? profile.MaxExitItemsPerWeek : _exitCandidates.Count;
-            int cap = int.MaxValue;
-            int taken = Mathf.Min(cap, _exitCandidates.Count);
-
-            for (int i = 0; i < taken; i++)
-            {
-                var candidate = _exitCandidates[i];
-                var holding = Inventory.GetHolding(candidate.HoldingId);
-                if (holding == null) continue;
-
-                _agenda.Add(Intent.ExitPosition, candidate.HoldingId, 0f, week, candidate.Weight,
-                    $"{candidate.Name}: {RationaleFor(candidate.Reason, holding, candidate.Plan, week)}",
-                    candidate.Reason);
-            }
-        }
+        /// <summary>Reasons that will not wait for the next stock round and are worth a slot of their own.</summary>
+        private static bool IsUrgentDisposal(DisposalReason reason) =>
+            reason == DisposalReason.StopLoss ||
+            reason == DisposalReason.ThesisInvalidated ||
+            reason == DisposalReason.BadNews ||
+            reason == DisposalReason.RumourDump;
 
         /// <summary>
         /// Why this holding should go, if it should. The first reason that applies wins, so a
@@ -1183,8 +1219,11 @@ namespace AntiqueTradingSimulator.Agents
                 case Intent.FreeSpace:
                     return FreeSpace(item, week, profile);
 
-                case Intent.ExitPosition:
-                    return ExitPosition(item, week, profile);
+                case Intent.LiquidatePosition:
+                    return LiquidatePosition(item, week, profile);
+
+                case Intent.ReviewStock:
+                    return ReviewStock(item, week, profile);
 
                 case Intent.TakeContract:
                     return TierTakeContract(week, profile);
@@ -1253,7 +1292,8 @@ namespace AntiqueTradingSimulator.Agents
             return true;
         }
 
-        private bool ExitPosition(AgendaItem item, int week, NpcBehaviorProfile profile)
+        /// <summary>Gets one holding off the books by the route its reason deserves.</summary>
+        private bool LiquidatePosition(AgendaItem item, int week, NpcBehaviorProfile profile)
         {
             if (string.IsNullOrEmpty(item.TargetId) || !Inventory.Owns(item.TargetId))
             {
@@ -1262,6 +1302,37 @@ namespace AntiqueTradingSimulator.Agents
             }
 
             return DisposeOf(item.TargetId, item.Reason, week, profile);
+        }
+
+        /// <summary>
+        /// One round of the stock in a single slot: each piece that is ready goes on display and
+        /// each piece that has lingered is marked down, up to the profile's limit on one round.
+        /// </summary>
+        private bool ReviewStock(AgendaItem item, int week, NpcBehaviorProfile profile)
+        {
+            GatherDisposals(week, profile);
+
+            int waiting = _routineDisposals.Count;
+            if (waiting == 0)
+            {
+                item.SkippedReason = "nothing in stock to price";
+                return false;
+            }
+
+            int round = profile.MaxStockReviewItems > 0
+                ? Mathf.Min(profile.MaxStockReviewItems, waiting)
+                : waiting;
+
+            int priced = 0;
+            for (int i = 0; i < round; i++)
+            {
+                var candidate = _routineDisposals[i];
+                if (!Inventory.Owns(candidate.HoldingId)) continue;
+                if (DisposeOf(candidate.HoldingId, candidate.Reason, week, profile)) priced++;
+            }
+
+            item.Rationale = $"stock round: priced {priced} of {waiting}";
+            return priced > 0;
         }
 
         /// <summary>

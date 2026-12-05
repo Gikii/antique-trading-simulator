@@ -665,13 +665,14 @@ namespace AntiqueTradingSimulator.Diagnostics
             "ExecutePlan" => 1,
             "RaiseCash" => 2,
             "FreeSpace" => 3,
-            "ExitPosition" => 4,
-            "TakeContract" => 5,
-            "OpenPosition" => 6,
-            "TakeBargain" => 7,
-            "SendToWorkshop" => 8,
-            "Invest" => 9,
-            "PlantRumour" => 10,
+            "LiquidatePosition" => 4,
+            "ReviewStock" => 5,
+            "TakeContract" => 6,
+            "SendToWorkshop" => 7,
+            "TakeBargain" => 8,
+            "OpenPosition" => 9,
+            "Invest" => 10,
+            "PlantRumour" => 11,
             _ => -1
         };
 

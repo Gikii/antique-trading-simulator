@@ -64,7 +64,7 @@ namespace AntiqueTradingSimulator.Diagnostics
             if (npc != null && npc.Inventory != null && npc.Inventory.Owns(item.TargetId)) return "Antique";
             if (AntiqueDatabase.Exists(item.TargetId)) return "Definition";
 
-            return item.Intent == Intent.ExitPosition || item.Reason != DisposalReason.None
+            return item.Intent == Intent.LiquidatePosition || item.Reason != DisposalReason.None
                 ? "Antique"
                 : "Contract";
         }
