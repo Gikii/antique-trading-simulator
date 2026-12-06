@@ -45,7 +45,7 @@ namespace AntiqueTradingSimulator.Agents
 
         [Tooltip("Most pieces one weekly stock round may put on display or mark down. " +
                  "0 = the whole stock in one round.")]
-        [Min(0)] public int MaxStockReviewItems = 0;
+        [Min(0)] public int MaxStockReviewItems = 6;
 
         [Tooltip("Order the weekly agenda is worked through, most urgent first. Intents left out " +
          "keep their default order behind these. Empty = the default order for all of them.")]

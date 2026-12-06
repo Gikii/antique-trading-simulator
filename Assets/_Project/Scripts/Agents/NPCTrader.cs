@@ -132,6 +132,9 @@ namespace AntiqueTradingSimulator.Agents
         private readonly List<(float Weight, string HoldingId, Position Plan, DisposalReason Reason)>
             _urgentDisposals = new();
 
+        /// <summary>Pieces already on the market, longest-standing first, whose price wants a look.</summary>
+        private readonly List<(int WeeksListed, string HoldingId)> _standingListings = new();
+
         /// <summary>
         /// Last week's intentions with their executed and skipped state, for the diagnostics.
         /// Review copies the agenda here before clearing it, so a reader sees a spent week.
@@ -174,7 +177,6 @@ namespace AntiqueTradingSimulator.Agents
         private float _planReserve;
         private int _contractSlotsUsed;
         private int _lastObligationTick = -1;
-        private int _lastListingRevisionWeek = -1;
         private System.Random _rng;
 
         // Trading income per week, newest last, used to project what a contract can be funded from.
@@ -219,6 +221,13 @@ namespace AntiqueTradingSimulator.Agents
 
                 if (entry.Category == LedgerCategory.Sale || entry.Category == LedgerCategory.DistressSale)
                     _incomeThisWeek += Mathf.Max(0f, entry.Amount);
+            };
+
+            // A holding can leave by a route the trader never chose, such as a listing a collector
+            // takes, so its plan goes the moment the holding does.
+            Inventory.OnHoldingChanged += (listingId, holding) =>
+            {
+                if (holding == null) _plans.Remove(listingId);
             };
 
             if (_restorationManager != null)
@@ -335,7 +344,6 @@ namespace AntiqueTradingSimulator.Agents
 
             RollSlotTicks(fromTick, profile);
 
-            RepriceListings(week, profile);
             BuildAgenda(week, profile);
         }
 
@@ -780,48 +788,6 @@ namespace AntiqueTradingSimulator.Agents
             Diagnostics.Telemetry.ContractFailed(Id, hopeless);
         }
 
-        /// <summary>
-        /// Walks every listing's asking price one step down its patience curve, and withdraws one
-        /// that has sat past its relist window at its reservation price. Once a week.
-        /// </summary>
-        private void RepriceListings(int week, NpcBehaviorProfile profile)
-        {
-            if (!profile.ListsOnMarket) return;
-            if (_lastListingRevisionWeek == week) return;
-            _lastListingRevisionWeek = week;
-
-            var market = _economyManager.Market;
-            if (market == null) return;
-
-            int relistAfter = Mathf.Max(1, profile.RelistAfterWeeks);
-            string stale = null;
-
-            foreach (var pair in Inventory.Holdings)
-            {
-                var holding = pair.Value;
-                if (!holding.IsListedForSale || holding.MarketListedOnWeek < 0) continue;
-
-                int weeksListed = week - holding.MarketListedOnWeek;
-                if (weeksListed < 1) continue;
-
-                float worth = TraderValuation.Worth(holding, market, WorldView, profile, PricingHorizonWeeks);
-                float ask = TraderValuation.AskFor(holding, PlanFor(holding.Id), weeksListed, worth,
-                    Inventory, market, profile, CollectorSettings);
-
-                if (ask > 0f && ask < holding.AskingPrice - 0.01f &&
-                    Inventory.RepriceListing(market, holding.Id, ask))
-                {
-                    Debug.Log($"{TraderName} priced {holding.Name} at {Core.Money.Format(ask)} " +
-                              $"(worth {Core.Money.Format(worth)}), listed {weeksListed} weeks.");
-                    continue;
-                }
-
-                if (stale == null && weeksListed >= relistAfter) stale = holding.Id;
-            }
-
-            if (stale != null) Inventory.CancelListing(market, stale);
-        }
-
         // ---------------------------------------------------------------- the week's intentions
 
         /// <summary>
@@ -893,20 +859,23 @@ namespace AntiqueTradingSimulator.Agents
                     candidate.Reason);
             }
 
-            if (_routineDisposals.Count == 0) return;
+            int inTheShop = _routineDisposals.Count + _standingListings.Count;
+            if (inTheShop == 0) return;
 
-            _agenda.Add(Intent.ReviewStock, null, 0f, week, _routineDisposals[0].Weight,
-                $"going round the stock: {_routineDisposals.Count} to price");
+            float conviction = _routineDisposals.Count > 0 ? _routineDisposals[0].Weight : 0f;
+            _agenda.Add(Intent.ReviewStock, null, 0f, week, conviction,
+                $"going round the shop: {_routineDisposals.Count} to put out, {_standingListings.Count} on the shelves");
         }
 
         /// <summary>
-        /// Walks the holdings that are free to sell and sorts every reason to be rid of one into the
-        /// urgent list or the routine list, strongest reason first.
+        /// Walks the holdings that are free to sell: what has to go now, what is ready to be put
+        /// out, and what already stands on the market whatever the trader now makes of it.
         /// </summary>
         private void GatherDisposals(int week, NpcBehaviorProfile profile)
         {
             _urgentDisposals.Clear();
             _routineDisposals.Clear();
+            _standingListings.Clear();
 
             if (profile.NeverSells || _economyManager.Market == null) return;
 
@@ -925,19 +894,36 @@ namespace AntiqueTradingSimulator.Agents
                 // scratch if the value falls back under.
                 if (reason != DisposalReason.StopLoss) plan.DistressSince = -1;
 
-                if (reason == DisposalReason.None) continue;
-
                 // A trader with no shop window has to carry every piece out itself, so none of its
                 // disposals is routine.
-                var waiting = !profile.ListsOnMarket || IsUrgentDisposal(reason)
-                    ? _urgentDisposals
-                    : _routineDisposals;
+                if (reason != DisposalReason.None && (!profile.ListsOnMarket || IsUrgentDisposal(reason)))
+                {
+                    _urgentDisposals.Add((ExitWeightOf(reason), holding.Id, plan, reason));
+                    continue;
+                }
 
-                waiting.Add((ExitWeightOf(reason), holding.Id, plan, reason));
+                if (!profile.ListsOnMarket) continue;
+
+                if (holding.IsListedForSale)
+                {
+                    if (holding.MarketListedOnWeek >= 0)
+                        _standingListings.Add((week - holding.MarketListedOnWeek, holding.Id));
+                    continue;
+                }
+
+                if (reason == DisposalReason.None) continue;
+
+                _routineDisposals.Add((ExitWeightOf(reason), holding.Id, plan, reason));
             }
 
             SortDisposals(_urgentDisposals);
             SortDisposals(_routineDisposals);
+
+            _standingListings.Sort((a, b) =>
+            {
+                int byWeeks = b.WeeksListed.CompareTo(a.WeeksListed);
+                return byWeeks != 0 ? byWeeks : string.CompareOrdinal(a.HoldingId, b.HoldingId);
+            });
         }
 
         /// <summary>Strongest reason first, then by id, so two equal reasons keep their order between runs.</summary>
@@ -1305,34 +1291,79 @@ namespace AntiqueTradingSimulator.Agents
         }
 
         /// <summary>
-        /// One round of the stock in a single slot: each piece that is ready goes on display and
-        /// each piece that has lingered is marked down, up to the profile's limit on one round.
+        /// One round of the shop in a single slot: pieces that are ready go out on display,
+        /// standing offers walk a step down their patience curve, and one offer that has sat past
+        /// its relist window comes off the market. The profile's limit says how far the round gets.
         /// </summary>
         private bool ReviewStock(AgendaItem item, int week, NpcBehaviorProfile profile)
         {
             GatherDisposals(week, profile);
 
-            int waiting = _routineDisposals.Count;
+            int waiting = _routineDisposals.Count + _standingListings.Count;
             if (waiting == 0)
             {
-                item.SkippedReason = "nothing in stock to price";
+                item.SkippedReason = "nothing in the shop to price";
                 return false;
             }
 
-            int round = profile.MaxStockReviewItems > 0
+            var market = _economyManager.Market;
+            if (market == null) return false;
+
+            int budget = profile.MaxStockReviewItems > 0
                 ? Mathf.Min(profile.MaxStockReviewItems, waiting)
                 : waiting;
 
-            int priced = 0;
-            for (int i = 0; i < round; i++)
+            int relistAfter = Mathf.Max(1, profile.RelistAfterWeeks);
+            int put = 0;
+            int cut = 0;
+            string stale = null;
+
+            for (int i = 0; i < budget; i++)
             {
-                var candidate = _routineDisposals[i];
-                if (!Inventory.Owns(candidate.HoldingId)) continue;
-                if (DisposeOf(candidate.HoldingId, candidate.Reason, week, profile)) priced++;
+                if (i < _routineDisposals.Count)
+                {
+                    var candidate = _routineDisposals[i];
+                    if (Inventory.Owns(candidate.HoldingId) &&
+                        DisposeOf(candidate.HoldingId, candidate.Reason, week, profile)) put++;
+                    continue;
+                }
+
+                var standing = _standingListings[i - _routineDisposals.Count];
+                var holding = Inventory.GetHolding(standing.HoldingId);
+                if (holding == null || !holding.IsListedForSale) continue;
+
+                if (MarkDownListing(holding, week, profile)) cut++;
+                else if (stale == null && standing.WeeksListed >= relistAfter) stale = holding.Id;
             }
 
-            item.Rationale = $"stock round: priced {priced} of {waiting}";
-            return priced > 0;
+            bool withdrew = stale != null && Inventory.CancelListing(market, stale);
+
+            item.Rationale = $"shop round: {put} put out, {cut} marked down, {budget} of {waiting} seen to";
+            return put > 0 || cut > 0 || withdrew;
+        }
+
+        /// <summary>
+        /// Walks one standing offer's asking price a step down its patience curve. False when the
+        /// price will not come down any further.
+        /// </summary>
+        private bool MarkDownListing(Antique holding, int week, NpcBehaviorProfile profile)
+        {
+            var market = _economyManager.Market;
+            if (market == null || holding.MarketListedOnWeek < 0) return false;
+
+            int weeksListed = week - holding.MarketListedOnWeek;
+            if (weeksListed < 1) return false;
+
+            float worth = TraderValuation.Worth(holding, market, WorldView, profile, PricingHorizonWeeks);
+            float ask = TraderValuation.AskFor(holding, PlanFor(holding.Id), weeksListed, worth,
+                Inventory, market, profile, CollectorSettings);
+
+            if (ask <= 0f || ask >= holding.AskingPrice - 0.01f) return false;
+            if (!Inventory.RepriceListing(market, holding.Id, ask)) return false;
+
+            Debug.Log($"{TraderName} priced {holding.Name} at {Core.Money.Format(ask)} " +
+                      $"(worth {Core.Money.Format(worth)}), listed {weeksListed} weeks.");
+            return true;
         }
 
         /// <summary>
