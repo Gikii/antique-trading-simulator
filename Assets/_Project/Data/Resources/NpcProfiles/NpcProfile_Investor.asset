@@ -17,13 +17,13 @@ MonoBehaviour:
   TraderNames:
   - Halden Capital
   - Morrow Collection
-  StartingCash: 170
+  StartingCash: 120
   PreferredTypes: 
   PreferredCountries: 
   PreferredCenturies: 
   ActionsPerPeriod: 5
   ContractSlotShare: 0.8
-  MaxStockReviewItems: 0
+  MaxStockReviewItems: 6
   IntentOrder: 
   MinBargainScore: 0.08
   AccessLevel: 2

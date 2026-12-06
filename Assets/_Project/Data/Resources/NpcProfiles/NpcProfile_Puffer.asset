@@ -22,17 +22,9 @@ MonoBehaviour:
   PreferredCountries: 
   PreferredCenturies: 
   ActionsPerPeriod: 6
-  IntentOrder:
-  - 0
-  - 2
-  - 7
-  - 8
-  - 10
-  - 1
-  - 11
-  - 3
-  - 4
   ContractSlotShare: 0.8
+  MaxStockReviewItems: 6
+  IntentOrder: 000000000200000007000000080000000a000000010000000b0000000300000004000000
   MinBargainScore: 0.08
   AccessLevel: 3
   RumorTrust: 0.7
@@ -43,16 +35,23 @@ MonoBehaviour:
   WeeklyBudgetFraction: 0.4
   RiskTolerance: 0.85
   BudgetAccrualWeeks: 2
+  OutlookWeight: 1
+  SpeculationBudgetShare: 0.7
+  BargainBudgetShare: 0.25
+  RestorationBudgetShare: 0.05
+  FullConvictionAt: 0.1
   MinConditionToBuy: 0.3
   ConditionPremium: 0
   NeverSells: 0
-  MaxExitItemsPerWeek: 3
   ProfitTargetMultiplier: 1.4
   MinHoldingWeeksBeforeSell: 1
   PatientSellAfterWeeks: 4
   PatientProfitMultiplier: 1.05
   StopLossMultiplier: 0.5
   ListsOnMarket: 1
+  Stance: 0
+  PanicSellAfterWeeks: 1
+  ExitLeadWeeks: 2
   ListingMarkup: 1.25
   ListingPriceCutPerWeek: 0.12
   MinListingMultiplier: 1.05
@@ -62,6 +61,8 @@ MonoBehaviour:
   TrendSensitivity: 0.9
   TrendWindowWeeks: 6
   MaxTrendBoost: 0.3
+  StartingWarehouseLevel: 2
+  WeeklyEndowment: 0
   TakesContracts: 0
   ContractPanicWeeks: 2
   Restores: 0
@@ -82,13 +83,3 @@ MonoBehaviour:
   AuctionFeverChance: 0.3
   AuctionFeverRaise: 0.1
   AuctionHesitation: 0.3
-  OutlookWeight: 1
-  SpeculationBudgetShare: 0.7
-  BargainBudgetShare: 0.25
-  RestorationBudgetShare: 0.05
-  FullConvictionAt: 0.1
-  Stance: 0
-  PanicSellAfterWeeks: 1
-  ExitLeadWeeks: 2
-  StartingWarehouseLevel: 2
-  WeeklyEndowment: 0

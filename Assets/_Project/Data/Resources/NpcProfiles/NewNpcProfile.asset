@@ -12,18 +12,72 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 144da43efa968904683821ea892bd4ca, type: 3}
   m_Name: NewNpcProfile
   m_EditorClassIdentifier: Assembly-CSharp::AntiqueTradingSimulator.Agents.NpcBehaviorProfile
-  Id: 1
+  id: 1
   ProfileName: default
-  AccessLevel: 1
+  TraderNames: []
+  StartingCash: 0
   PreferredTypes: 
   PreferredCountries: 
-  PreferredPeriods: 
+  PreferredCenturies: 
+  ActionsPerPeriod: 5
+  ContractSlotShare: 0.8
+  MaxStockReviewItems: 6
+  IntentOrder: 
+  MinBargainScore: 0.08
+  AccessLevel: 1
   RumorTrust: 0.3
   LeakTrust: 0.7
-  MinReactionDelayDays: 0
-  MaxReactionDelayDays: 2
-  DailyBudgetFraction: 0.2
-  MaxPriceMultiplierWillingToPay: 1.3
+  MinReactionDelayWeeks: 0
+  MaxReactionDelayWeeks: 2
+  RumourPlantChance: 0
+  WeeklyBudgetFraction: 0.2
   RiskTolerance: 0.5
+  BudgetAccrualWeeks: 4
+  OutlookWeight: 1
+  SpeculationBudgetShare: 0.4
+  BargainBudgetShare: 0.4
+  RestorationBudgetShare: 0.2
+  FullConvictionAt: 0.2
+  MinConditionToBuy: 0
+  ConditionPremium: 0
+  NeverSells: 0
   ProfitTargetMultiplier: 1.4
-  MinHoldingDaysBeforeSell: 3
+  MinHoldingWeeksBeforeSell: 3
+  PatientSellAfterWeeks: 10
+  PatientProfitMultiplier: 1.05
+  StopLossMultiplier: 0
+  ListsOnMarket: 0
+  Stance: 0
+  PanicSellAfterWeeks: 2
+  ExitLeadWeeks: 1
+  ListingMarkup: 1.15
+  ListingPriceCutPerWeek: 0.08
+  MinListingMultiplier: 1.1
+  RelistAfterWeeks: 5
+  SeasonalForesight: 0
+  SeasonalHorizonWeeks: 8
+  TrendSensitivity: 0
+  TrendWindowWeeks: 8
+  MaxTrendBoost: 0.15
+  StartingWarehouseLevel: 1
+  WeeklyEndowment: 0
+  TakesContracts: 1
+  ContractPanicWeeks: 2
+  Restores: 1
+  RestorationHurdle: 1.25
+  MaxRestorationWeeks: 6
+  MaxRestorationShareOfCash: 0.25
+  MaxConcurrentRestorations: 1
+  RestoresForContracts: 1
+  BuysToRestore: 1
+  ListsIntoOwnRumour: 1
+  ExitTargetRatio: 1.2
+  ExitDumpLeadWeeks: 1
+  ExitPumpConfidence: 0.7
+  AuctionAttendance: 0.7
+  AuctionValueMultiplier: 1
+  AuctionBudgetShare: 0.5
+  AuctionNewsPremium: 0.15
+  AuctionFeverChance: 0.1
+  AuctionFeverRaise: 0.1
+  AuctionHesitation: 0.4
