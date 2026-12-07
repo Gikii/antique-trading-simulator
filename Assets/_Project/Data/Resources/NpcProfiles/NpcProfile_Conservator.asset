@@ -32,7 +32,7 @@ MonoBehaviour:
   MinReactionDelayWeeks: 2
   MaxReactionDelayWeeks: 5
   RumourPlantChance: 0
-  WeeklyBudgetFraction: 0.3
+  WeeklyBudgetFraction: 0.35
   RiskTolerance: 0.4
   BudgetAccrualWeeks: 4
   OutlookWeight: 0.2

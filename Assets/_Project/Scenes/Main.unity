@@ -43806,7 +43806,7 @@ MonoBehaviour:
   maxRewardMultiplier: 1.5
   maxUrgencyBonusMultiplier: 1.5
   deliverySafetyWeeks: 1
-  priceRewardFromMarketStock: 0
+  priceRewardFromMarketStock: 1
   rewardFloorOverMarketCost: 1.1
   standardMinTier: 50
   standardMaxTier: 90
