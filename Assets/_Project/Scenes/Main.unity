@@ -43873,8 +43873,8 @@ MonoBehaviour:
   timeManager: {fileID: 398503184}
   newsManager: {fileID: 398503188}
   contractManager: {fileID: 398503187}
-  transportManager: {fileID: 0}
-  restorationManager: {fileID: 0}
+  transportManager: {fileID: 398503190}
+  restorationManager: {fileID: 398503192}
   initialProfileIds:
   - supplier
   - speculator

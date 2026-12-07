@@ -184,7 +184,7 @@ namespace AntiqueTradingSimulator.Diagnostics
             "holdings_cost_basis,unrealized_pnl,wealth,market_share,reputation,reputation_tier," +
             "contracts_accepted_total,contracts_fulfilled_total,contracts_failed_total,committed_contracts," +
             "listings_on_market,listed_value,open_restorations,in_transit_count,reserved_count,warehouse_used," +
-            "warehouse_capacity,is_over_capacity,income_this_week,expenses_this_week,trade_volume_this_week," +
+            "warehouse_stored,warehouse_capacity,is_over_capacity,income_this_week,expenses_this_week,trade_volume_this_week," +
             "week_budget,contract_reserve,plan_reserve,action_slots_planned,activity_scale";
 
         public const string FactIntegrityName = "fact_integrity";

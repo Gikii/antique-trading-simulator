@@ -1085,19 +1085,27 @@ namespace AntiqueTradingSimulator.Agents
                 if (string.IsNullOrEmpty(listing.DefinitionId)) continue;
                 if (_seenDefinitions.Contains(listing.DefinitionId)) continue;
                 if (!IsInterestedIn(listing.Definition, profile)) continue;
+                if (!CanConsider(listing, profile)) continue;
 
-                var outlook = WorldView.OutlookFor(listing.DefinitionId, HoldWeeks(profile), profile);
+                int holdWeeks = HoldWeeks(profile);
+                var outlook = WorldView.OutlookFor(listing.DefinitionId, holdWeeks, profile);
                 if (outlook.Conviction < Mathf.Max(0.01f, profile.MinBargainScore)) continue;
 
                 // No point buying into a move that lands before the piece does.
                 int arrival = week + TransitWeeksFor(listing, NpcTransportOption);
                 if (outlook.PeakWeek > 0 && arrival > outlook.PeakWeek) continue;
 
-                _seenDefinitions.Add(listing.DefinitionId);
-
                 float share = Mathf.Clamp01(outlook.Conviction / Mathf.Max(0.01f, profile.FullConvictionAt));
                 float ceiling = _speculationBudget * share;
                 if (ceiling <= 0f) continue;
+
+                float worth = TraderValuation.Worth(listing, market, WorldView, profile, holdWeeks);
+                var shipping = ChooseTransportFor(listing, worth, holdWeeks);
+                float cost = shipping.TotalCost;
+                if (cost <= 0f || !Core.Money.Covers(ceiling, cost) || !PassesCashFloor(cost)) continue;
+                if (TraderValuation.WeeklyReturn(cost, worth, holdWeeks, MarginalUpkeepPerItem()) <= 0f) continue;
+
+                _seenDefinitions.Add(listing.DefinitionId);
 
                 _agenda.Add(Intent.OpenPosition, listing.DefinitionId, ceiling, outlook.PeakWeek,
                     outlook.Conviction,
@@ -1121,7 +1129,7 @@ namespace AntiqueTradingSimulator.Agents
         private float WeeklyFixedCosts()
         {
             var warehouse = Inventory.Warehouse;
-            return warehouse != null ? warehouse.CalculateWeeklyUpkeep(Inventory.UsedSlots) : 0f;
+            return warehouse != null ? warehouse.CalculateWeeklyUpkeep(Inventory.StoredSlots) : 0f;
         }
 
         private bool HasUrgentContract(int week, NpcBehaviorProfile profile)
@@ -1400,7 +1408,12 @@ namespace AntiqueTradingSimulator.Agents
                 float envelope = ceiling - spent;
                 if (envelope <= 0f) break;
 
-                if (!BuyOnePosition(item, week, profile, market, outlook, envelope, out float paid)) break;
+                string refusal = BuyOnePosition(item, week, profile, market, outlook, envelope, out float paid);
+                if (refusal != null)
+                {
+                    if (bought == 0) item.SkippedReason ??= refusal;
+                    break;
+                }
 
                 spent += paid;
                 bought++;
@@ -1423,7 +1436,7 @@ namespace AntiqueTradingSimulator.Agents
         /// Buys the best-returning listing of the item's type that fits the envelope and writes the
         /// thesis onto it. False when nothing left is worth buying.
         /// </summary>
-        private bool BuyOnePosition(AgendaItem item, int week, NpcBehaviorProfile profile, Market.Market market,
+        private string BuyOnePosition(AgendaItem item, int week, NpcBehaviorProfile profile, Market.Market market,
             Outlook outlook, float envelope, out float paid)
         {
             paid = 0f;
@@ -1436,21 +1449,26 @@ namespace AntiqueTradingSimulator.Agents
             float bestReturn = 0f;
             TransportOption bestOption = NpcTransportOption;
 
+            int refused = 0;
+
             for (int i = 0; i < listings.Count; i++)
             {
                 var listing = listings[i];
                 if (listing == null || listing.DefinitionId != item.TargetId) continue;
                 if (Inventory.Owns(listing.Id)) continue;
-                if (!CanConsider(listing, profile)) continue;
+                if (!CanConsider(listing, profile)) { refused = Mathf.Max(refused, 1); continue; }
 
                 float worth = TraderValuation.Worth(listing, market, WorldView, profile, holdWeeks);
 
                 var shipping = ChooseTransportFor(listing, worth, holdWeeks);
                 float cost = shipping.TotalCost;
-                if (cost <= 0f || !Core.Money.Covers(envelope, cost) || !PassesCashFloor(cost)) continue;
+                if (cost <= 0f) continue;
+                if (!Core.Money.Covers(envelope, cost)) { refused = Mathf.Max(refused, 2); continue; }
+                if (!PassesCashFloor(cost)) { refused = Mathf.Max(refused, 3); continue; }
 
                 float weekly = TraderValuation.WeeklyReturn(cost, worth, holdWeeks, MarginalUpkeepPerItem());
-                if (weekly <= 0f || weekly < bestReturn) continue;
+                if (weekly <= 0f) { refused = Mathf.Max(refused, 4); continue; }
+                if (weekly < bestReturn) continue;
 
                 best = listing;
                 bestCost = cost;
@@ -1458,20 +1476,26 @@ namespace AntiqueTradingSimulator.Agents
                 bestOption = shipping.Option;
             }
 
-            if (best == null)
-            {
-                item.SkippedReason ??= "nothing affordable of that type";
-                return false;
-            }
+            if (best == null) return RefusalText(refused);
 
             string name = best.Name;
-            if (!TryBuyForStock(best, week, bestCost, Intent.OpenPosition, bestOption)) return false;
+            if (!TryBuyForStock(best, week, bestCost, Intent.OpenPosition, bestOption)) return "the purchase did not go through";
 
             RecordThesis(best.Id, outlook, bestCost, week, profile);
             paid = bestCost;
             Debug.Log($"{TraderName} bought {name} on its view of the market ({item.Rationale}).");
-            return true;
+            return null;
         }
+
+        /// <summary>Why no listing of a type was bought, named by the furthest test a candidate reached.</summary>
+        private static string RefusalText(int refused) => refused switch
+        {
+            1 => "condition below floor",
+            2 => "over speculation envelope",
+            3 => "below cash floor",
+            4 => "return under carry",
+            _ => "no listing of that type"
+        };
 
         /// <summary>Writes the view that justified a purchase onto its position, with the prices that end it.</summary>
         private void RecordThesis(string antiqueId, Outlook outlook, float cost, int week, NpcBehaviorProfile profile)

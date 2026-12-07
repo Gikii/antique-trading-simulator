@@ -11,7 +11,7 @@ namespace AntiqueTradingSimulator.UI
     /// <summary>
     /// WAREHOUSE tab of the InfoBar: used / total slots (with an optional fill bar that turns
     /// red when full), how many of those items are still in transit, and the daily upkeep.
-    /// The tab's action button opens Company → Development with the Warehouse upgrade selected.
+    /// The tab's action button opens Company -> Development with the Warehouse upgrade selected.
     /// </summary>
     public class InfoBarWarehouseUI : MonoBehaviour
     {
@@ -30,7 +30,7 @@ namespace AntiqueTradingSimulator.UI
         [SerializeField] private Color fullFillColor = new Color32(0xB0, 0x3A, 0x2E, 0xFF);
 
         [Tooltip("At or above this share of capacity the slots line and bar turn into a warning.")]
-        [Range(0f, 1f)] [SerializeField] private float warningThreshold = 1f;
+        [Range(0f, 1f)][SerializeField] private float warningThreshold = 1f;
 
         private readonly List<InfoBarRowUI> _rows = new();
         private TraderInventory _inventory;
@@ -144,10 +144,11 @@ namespace AntiqueTradingSimulator.UI
             int inTransit = inventory.GetInTransitHoldings().Count;
             AddRow("In transit", inTransit > 0 ? UIFormat.Colorize(inTransit.ToString(), UIFormat.InTransitColor) : "0");
 
-            float upkeep = warehouse.CalculateWeeklyUpkeep(used);
+            float upkeep = warehouse.CalculateWeeklyUpkeep(inventory.StoredSlots);
             AddRow("Upkeep", $"{UIFormat.Money(upkeep)} / week",
                 $"Capacity level {warehouse.CapacityLevel}.\n" +
-                "Upkeep grows with the warehouse size and the number of stored items.");
+                "Upkeep grows with the warehouse size and the number of items in it. " +
+                "Pieces in transit or at a workshop keep their slot without adding to the bill.");
 
             SetFill(share, warning);
         }

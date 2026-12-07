@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: CollectorDemandSettings
   m_EditorClassIdentifier: Assembly-CSharp:AntiqueTradingSimulator.Market:CollectorDemandSettings
   Enabled: 1
-  BaseWeeklyChance: 0.2
+  BaseWeeklyChance: 0.25
   PriceSensitivity: 3
   MaxPriceRatio: 1.6
   MaxWeeklyChance: 0.75

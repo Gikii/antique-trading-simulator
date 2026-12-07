@@ -31,7 +31,7 @@ namespace AntiqueTradingSimulator.Diagnostics
         private static float RunwayCost(TraderInventory inventory, NpcBehaviorProfile profile, float carry)
         {
             var warehouse = inventory != null ? inventory.Warehouse : null;
-            float fixedCosts = warehouse != null ? warehouse.CalculateWeeklyUpkeep(inventory.UsedSlots) : 0f;
+            float fixedCosts = warehouse != null ? warehouse.CalculateWeeklyUpkeep(inventory.StoredSlots) : 0f;
             return (fixedCosts + carry) * SolvencyRunwayWeeks(profile);
         }
 
@@ -66,8 +66,8 @@ namespace AntiqueTradingSimulator.Diagnostics
         }
 
         /// <summary>
-        /// Writes the captured funnel when the slot ended in a market browse. Browsing is the last
-        /// rung, so a slot where nothing fired also reached it and is recorded.
+        /// Writes the captured funnel when the slot ended in a market browse. Browsing is the last rung, 
+        /// so a slot where nothing fired also reached it and is recorded.
         /// </summary>
         public void EmitBrowse(NPCTrader npc, string traderId, string tier)
         {

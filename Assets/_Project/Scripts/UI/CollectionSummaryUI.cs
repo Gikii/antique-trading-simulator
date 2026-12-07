@@ -249,16 +249,16 @@ namespace AntiqueTradingSimulator.UI
             if (inventory.IsOverCapacity)
             {
                 slots = UIFormat.Colorize(slots, UIFormat.NegativeColor);
-                detail = UIFormat.Colorize("Over capacity — sell to buy again", UIFormat.NegativeColor);
+                detail = UIFormat.Colorize("Over capacity - sell to buy again", UIFormat.NegativeColor);
             }
             else if (!inventory.HasFreeSlot)
             {
                 slots = UIFormat.Colorize(slots, UIFormat.NegativeColor);
-                detail = UIFormat.Colorize("Full — no room for purchases", UIFormat.NegativeColor);
+                detail = UIFormat.Colorize("Full - no room for purchases", UIFormat.NegativeColor);
             }
             else
             {
-                float upkeep = warehouse.CalculateWeeklyUpkeep(used);
+                float upkeep = warehouse.CalculateWeeklyUpkeep(inventory.StoredSlots);
                 detail = UIFormat.Colorize($"{inventory.FreeSlots} free · {UIFormat.Money(upkeep)} / week", UIFormat.MutedColor);
             }
 
