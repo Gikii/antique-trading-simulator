@@ -105,8 +105,8 @@ namespace AntiqueTradingSimulator.Agents
             var warehouse = inventory != null ? inventory.Warehouse : null;
             if (warehouse == null) return 0f;
 
-            int used = inventory.UsedSlots;
-            return Mathf.Max(0f, warehouse.CalculateWeeklyUpkeep(used + 1) - warehouse.CalculateWeeklyUpkeep(used));
+            int stored = inventory.StoredSlots;
+            return Mathf.Max(0f, warehouse.CalculateWeeklyUpkeep(stored + 1) - warehouse.CalculateWeeklyUpkeep(stored));
         }
 
         /// <summary>

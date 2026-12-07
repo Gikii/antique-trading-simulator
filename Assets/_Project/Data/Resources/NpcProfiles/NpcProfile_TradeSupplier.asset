@@ -23,7 +23,8 @@ MonoBehaviour:
   PreferredCenturies: 
   ActionsPerPeriod: 8
   ContractSlotShare: 0.8
-  IntentOrder: 00000000020000000700000008000000010000000400000003000000
+  MaxStockReviewItems: 6
+  IntentOrder: 00000000020000000700000008000000010000000b0000000400000003000000
   MinBargainScore: 0.04
   AccessLevel: 2
   RumorTrust: 0.3

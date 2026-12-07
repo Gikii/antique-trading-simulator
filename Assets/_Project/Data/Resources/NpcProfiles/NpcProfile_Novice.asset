@@ -22,6 +22,8 @@ MonoBehaviour:
   PreferredCenturies: 
   ActionsPerPeriod: 5
   ContractSlotShare: 0.8
+  MaxStockReviewItems: 6
+  IntentOrder: 
   MinBargainScore: 0.08
   AccessLevel: 1
   RumorTrust: 0.8
@@ -32,6 +34,11 @@ MonoBehaviour:
   WeeklyBudgetFraction: 0.25
   RiskTolerance: 0.9
   BudgetAccrualWeeks: 3
+  OutlookWeight: 0.9
+  SpeculationBudgetShare: 0.45
+  BargainBudgetShare: 0.45
+  RestorationBudgetShare: 0.1
+  FullConvictionAt: 0.15
   MinConditionToBuy: 0
   ConditionPremium: 0
   NeverSells: 0
@@ -41,6 +48,9 @@ MonoBehaviour:
   PatientProfitMultiplier: 1
   StopLossMultiplier: 0.75
   ListsOnMarket: 1
+  Stance: 2
+  PanicSellAfterWeeks: 1
+  ExitLeadWeeks: 0
   ListingMarkup: 1.15
   ListingPriceCutPerWeek: 0.08
   MinListingMultiplier: 1.05
@@ -50,6 +60,8 @@ MonoBehaviour:
   TrendSensitivity: 0.25
   TrendWindowWeeks: 8
   MaxTrendBoost: 0.15
+  StartingWarehouseLevel: 1
+  WeeklyEndowment: 0
   TakesContracts: 0
   ContractPanicWeeks: 2
   Restores: 1
@@ -70,13 +82,3 @@ MonoBehaviour:
   AuctionFeverChance: 0.5
   AuctionFeverRaise: 0.15
   AuctionHesitation: 0.4
-  OutlookWeight: 0.9
-  SpeculationBudgetShare: 0.45
-  BargainBudgetShare: 0.45
-  RestorationBudgetShare: 0.1
-  FullConvictionAt: 0.15
-  Stance: 2
-  PanicSellAfterWeeks: 1
-  ExitLeadWeeks: 0
-  StartingWarehouseLevel: 1
-  WeeklyEndowment: 0

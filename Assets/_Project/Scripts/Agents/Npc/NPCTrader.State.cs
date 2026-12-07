@@ -37,7 +37,6 @@ namespace AntiqueTradingSimulator.Agents
                 CommittedContractIds = new List<string>(Inventory.CommittedContractIds),
                 Record = Record.CaptureState(),
                 PlanWeek = _planWeek,
-                ListingRevisionWeek = _lastListingRevisionWeek,
                 BudgetWeek = _budgetWeek,
                 SlotTicks = new List<int>(_slotTicks),
                 WeekBudget = _weekBudget,
@@ -182,7 +181,6 @@ namespace AntiqueTradingSimulator.Agents
             _planReserve = state.PlanReserve;
             _contractSlotsUsed = state.ContractSlotsUsed;
             _lastObligationTick = -1;
-            _lastListingRevisionWeek = state.ListingRevisionWeek > 0 ? state.ListingRevisionWeek : -1;
             _rng = new System.Random(SeedFor(Mathf.Max(1, _planWeek)));
 
             _slotTicks.Clear();

@@ -17,21 +17,14 @@ MonoBehaviour:
   TraderNames:
   - Ashgrove Restoration
   - Pell & Wenn Conservators
-  StartingCash: 140
+  StartingCash: 120
   PreferredTypes: 
   PreferredCountries: 
   PreferredCenturies: 
   ActionsPerPeriod: 6
-  IntentOrder:
-  - 0
-  - 2
-  - 7
-  - 8
-  - 5
-  - 1
-  - 4
-  - 3
   ContractSlotShare: 0.8
+  MaxStockReviewItems: 6
+  IntentOrder: 0000000002000000070000000800000005000000010000000b0000000400000003000000
   MinBargainScore: 0.1
   AccessLevel: 1
   RumorTrust: 0.1
@@ -39,19 +32,26 @@ MonoBehaviour:
   MinReactionDelayWeeks: 2
   MaxReactionDelayWeeks: 5
   RumourPlantChance: 0
-  WeeklyBudgetFraction: 0.3
+  WeeklyBudgetFraction: 0.35
   RiskTolerance: 0.4
   BudgetAccrualWeeks: 4
+  OutlookWeight: 0.2
+  SpeculationBudgetShare: 0.05
+  BargainBudgetShare: 0.3
+  RestorationBudgetShare: 0.65
+  FullConvictionAt: 0.35
   MinConditionToBuy: 0
   ConditionPremium: 0
   NeverSells: 0
-  MaxExitItemsPerWeek: 3
   ProfitTargetMultiplier: 1.5
   MinHoldingWeeksBeforeSell: 0
   PatientSellAfterWeeks: 6
   PatientProfitMultiplier: 1.1
   StopLossMultiplier: 0
   ListsOnMarket: 1
+  Stance: 2
+  PanicSellAfterWeeks: 3
+  ExitLeadWeeks: 0
   ListingMarkup: 1.2
   ListingPriceCutPerWeek: 0.08
   MinListingMultiplier: 1.08
@@ -61,6 +61,8 @@ MonoBehaviour:
   TrendSensitivity: 0
   TrendWindowWeeks: 8
   MaxTrendBoost: 0.15
+  StartingWarehouseLevel: 3
+  WeeklyEndowment: 0
   TakesContracts: 0
   ContractPanicWeeks: 2
   Restores: 1
@@ -81,13 +83,3 @@ MonoBehaviour:
   AuctionFeverChance: 0
   AuctionFeverRaise: 0.1
   AuctionHesitation: 0.6
-  OutlookWeight: 0.2
-  SpeculationBudgetShare: 0.05
-  BargainBudgetShare: 0.3
-  RestorationBudgetShare: 0.65
-  FullConvictionAt: 0.35
-  Stance: 2
-  PanicSellAfterWeeks: 3
-  ExitLeadWeeks: 0
-  StartingWarehouseLevel: 3
-  WeeklyEndowment: 0

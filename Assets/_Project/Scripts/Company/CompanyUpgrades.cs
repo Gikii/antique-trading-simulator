@@ -78,7 +78,7 @@ namespace AntiqueTradingSimulator.Company
 
         public event Action<CompanyUpgradeType> OnUpgraded;
 
-        /// <summary>An upgrade dropped a level (TryDowngrade) — e.g. staff leaving over unpaid wages.</summary>
+        /// <summary>An upgrade dropped a level (TryDowngrade) e.g. staff leaving over unpaid wages.</summary>
         public event Action<CompanyUpgradeType> OnDowngraded;
 
         [JsonIgnore]
@@ -149,7 +149,7 @@ namespace AntiqueTradingSimulator.Company
             return level != null && level.TryGetEffect(stat, out float value) ? value : fallback;
         }
 
-        /// <summary>Which news the player receives — from the Information Network level.</summary>
+        /// <summary>Which news the player receives from the Information Network level.</summary>
         public InfoAccessLevel AccessLevel
         {
             get
@@ -254,8 +254,7 @@ namespace AntiqueTradingSimulator.Company
         }
 
         /// <summary>
-        /// Weekly upkeep at a level. Warehouse: the whole warehouse bill (base + capacity level
-        /// + used slots).
+        /// Weekly upkeep at a level. Warehouse: the whole warehouse bill (base + capacity level + stored slots).
         /// </summary>
         private float Upkeep(CompanyUpgradeType type, CompanyUpgradeDefinition definition, int level)
         {
@@ -263,7 +262,7 @@ namespace AntiqueTradingSimulator.Company
             {
                 if (Warehouse == null) return 0f;
                 var ws = Warehouse.Settings;
-                return ws.BaseWeeklyUpkeep + level * ws.UpkeepPerCapacityLevel + _inventory.UsedSlots * ws.UpkeepPerUsedSlot;
+                return ws.BaseWeeklyUpkeep + level * ws.UpkeepPerCapacityLevel + _inventory.StoredSlots * ws.UpkeepPerUsedSlot;
             }
 
             return LevelData(definition, level)?.WeeklyUpkeep ?? 0f;
@@ -272,8 +271,8 @@ namespace AntiqueTradingSimulator.Company
         // ---------------------------------------------------------------- buying
 
         /// <summary>
-        /// Buys the next level if it isn't maxed, the reputation requirement is met and there's
-        /// enough cash. The price goes to the ledger as an Upgrade expense.
+        /// Buys the next level if it isn't maxed, the reputation requirement is met and there's enough cash. 
+        /// The price goes to the ledger as an Upgrade expense.
         /// </summary>
         public bool TryUpgrade(CompanyUpgradeType type, int reputation)
         {
@@ -302,8 +301,8 @@ namespace AntiqueTradingSimulator.Company
         }
 
         /// <summary>
-        /// Drops an upgrade one level and re-applies its effects (the level's people or services are
-        /// gone). Only upgrades whose upkeep CompanyManager charges — not Warehouse, whose rent the
+        /// Drops an upgrade one level and re-applies its effects (the level's people or services are gone). 
+        /// Only upgrades whose upkeep CompanyManager charges not Warehouse, whose rent the
         /// warehouse bills itself and whose level holds the stock. False at level 0.
         /// </summary>
         public bool TryDowngrade(CompanyUpgradeType type)

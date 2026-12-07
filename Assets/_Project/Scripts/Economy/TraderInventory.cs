@@ -110,6 +110,12 @@ namespace AntiqueTradingSimulator.Economy
         // Every owned antique takes a slot: stored, in transit (space reserved at
         // purchase) and listed on the market (still physically in the warehouse).
         public int UsedSlots => _holdings.Count;
+
+        // What the per-slot upkeep is charged on: a piece at sea or at a workshop holds
+        // its space but is not in the warehouse to be looked after.
+        public int StoredSlots =>
+            _holdings.Values.Count(h => h != null && !h.IsInTransit && !h.IsInRestoration);
+
         public bool HasWarehouseLimit => Warehouse != null;
         public int Capacity => Warehouse != null ? Warehouse.Capacity : int.MaxValue;
         public int FreeSlots => Mathf.Max(0, Capacity - UsedSlots);
@@ -146,7 +152,7 @@ namespace AntiqueTradingSimulator.Economy
         {
             if (Warehouse == null) return 0f;
 
-            float upkeep = Warehouse.CalculateWeeklyUpkeep(UsedSlots);
+            float upkeep = Warehouse.CalculateWeeklyUpkeep(StoredSlots);
             if (upkeep <= 0f) return 0f;
 
             RemoveCash(upkeep, LedgerCategory.Warehouse, "Warehouse maintenance");

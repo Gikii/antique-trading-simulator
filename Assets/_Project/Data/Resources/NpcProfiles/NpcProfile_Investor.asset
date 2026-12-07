@@ -17,12 +17,14 @@ MonoBehaviour:
   TraderNames:
   - Halden Capital
   - Morrow Collection
-  StartingCash: 170
+  StartingCash: 120
   PreferredTypes: 
   PreferredCountries: 
   PreferredCenturies: 
   ActionsPerPeriod: 5
   ContractSlotShare: 0.8
+  MaxStockReviewItems: 6
+  IntentOrder: 
   MinBargainScore: 0.08
   AccessLevel: 2
   RumorTrust: 0.2
@@ -30,7 +32,7 @@ MonoBehaviour:
   MinReactionDelayWeeks: 1
   MaxReactionDelayWeeks: 3
   RumourPlantChance: 0.05
-  WeeklyBudgetFraction: 0.15
+  WeeklyBudgetFraction: 0.2
   RiskTolerance: 0.3
   BudgetAccrualWeeks: 4
   OutlookWeight: 0.4
@@ -42,7 +44,7 @@ MonoBehaviour:
   ConditionPremium: 0
   NeverSells: 0
   ProfitTargetMultiplier: 1.5
-  MinHoldingWeeksBeforeSell: 10
+  MinHoldingWeeksBeforeSell: 4
   PatientSellAfterWeeks: 12
   PatientProfitMultiplier: 1.15
   StopLossMultiplier: 0

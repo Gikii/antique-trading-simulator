@@ -10,9 +10,8 @@ using Antique = AntiqueTradingSimulator.Market.Antique;
 namespace AntiqueTradingSimulator.Diagnostics
 {
     /// <summary>
-    /// The weekly snapshots: one row per trader, one for the economy as a whole, one per standing
-    /// listing, plus the invariant checks. Also owns the browse mirror and the running weekly
-    /// counters the ledger and transaction handlers feed.
+    /// The weekly snapshots. One row per trader, one for the economy as a whole, one per standing listing, 
+    /// plus the invariant checks. Also owns the browse mirror and the running weekly counters the ledger and transaction handlers feed.
     /// </summary>
     public sealed class WeeklyRecorder
     {
@@ -52,8 +51,7 @@ namespace AntiqueTradingSimulator.Diagnostics
 
         /// <summary>
         /// Classifies a transaction for the money-supply columns. Whether cash entered or left the
-        /// trader economy depends on whether the counterparty was a real trader, which only the
-        /// market feed knows.
+        /// trader economy depends on whether the counterparty was a real trader, which only the market feed knows.
         /// </summary>
         public void CountTransaction(string kind, string buyerId, string sellerId, float price, float proceeds)
         {
@@ -178,6 +176,7 @@ namespace AntiqueTradingSimulator.Diagnostics
                     .I(inTransit)
                     .I(reserved)
                     .I(inventory.HasWarehouseLimit ? inventory.UsedSlots : (int?)null)
+                    .I(inventory.HasWarehouseLimit ? inventory.StoredSlots : (int?)null)
                     .I(inventory.HasWarehouseLimit ? inventory.Capacity : (int?)null)
                     .B(inventory.IsOverCapacity)
                     .F(inventory.Ledger.Income(week, week))
