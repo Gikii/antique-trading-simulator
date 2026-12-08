@@ -127,6 +127,38 @@ namespace AntiqueTradingSimulator.Market
         public float AskingPrice = 0f;
         public bool IsListedForSale => AskingPrice > 0f;
 
+        // What this owner listing did to its type's Supply/Demand when it went up, after the zero
+        // floors (Supply +impulse, Demand -impulse or less), faded every week at the mean-reversion
+        // rates like the rest of the type's deviation. CancelListing takes back exactly what is left,
+        // so listing and withdrawing never move the market on their own. False for listings that went
+        // up before this was tracked (older saves): those are withdrawn the old way.
+        public bool HasListingPressure;
+        public float ListingSupplyPressure;
+        public float ListingDemandPressure;
+
+        public void SetListingPressure(float supplyDelta, float demandDelta)
+        {
+            HasListingPressure = true;
+            ListingSupplyPressure = supplyDelta;
+            ListingDemandPressure = demandDelta;
+        }
+
+        /// <summary>One week of mean reversion acting on this listing's own push (rates as in ApplyMeanReversion).</summary>
+        public void FadeListingPressure(float supplyRate, float demandRate)
+        {
+            if (!HasListingPressure) return;
+
+            ListingSupplyPressure *= 1f - Mathf.Clamp01(supplyRate);
+            ListingDemandPressure *= 1f - Mathf.Clamp01(demandRate);
+        }
+
+        public void ClearListingPressure()
+        {
+            HasListingPressure = false;
+            ListingSupplyPressure = 0f;
+            ListingDemandPressure = 0f;
+        }
+
         /// <summary>What a buyer pays for this antique right now.</summary>
         public float SalePrice => IsListedForSale ? AskingPrice : CurrentPrice;
 

@@ -24,6 +24,9 @@ namespace AntiqueTradingSimulator.Market
         public float RestorationCost;
 
         public float AskingPrice;
+        public bool HasListingPressure;
+        public float ListingSupplyPressure;
+        public float ListingDemandPressure;
         public string ReservedForContractId;
 
         public ShippingZone ShippingZone = ShippingZone.Domestic;
@@ -51,6 +54,9 @@ namespace AntiqueTradingSimulator.Market
                 TransportCost = antique.TransportCost,
                 RestorationCost = antique.RestorationCost,
                 AskingPrice = antique.AskingPrice,
+                HasListingPressure = antique.HasListingPressure,
+                ListingSupplyPressure = antique.ListingSupplyPressure,
+                ListingDemandPressure = antique.ListingDemandPressure,
                 ReservedForContractId = antique.ReservedForContractId,
                 ShippingZone = antique.ShippingZone,
                 Status = antique.Status,
@@ -75,6 +81,9 @@ namespace AntiqueTradingSimulator.Market
                 TransportCost = this.TransportCost,
                 RestorationCost = this.RestorationCost,
                 AskingPrice = this.AskingPrice,
+                HasListingPressure = this.HasListingPressure,
+                ListingSupplyPressure = this.ListingSupplyPressure,
+                ListingDemandPressure = this.ListingDemandPressure,
                 ReservedForContractId = this.ReservedForContractId,
                 ShippingZone = this.ShippingZone,
                 Status = this.Status,
