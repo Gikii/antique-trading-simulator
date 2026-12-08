@@ -449,6 +449,8 @@ namespace AntiqueTradingSimulator.Market
         {
             float price = listing.AskingPrice;
             listing.AskingPrice = 0f;
+            // A sale is a trade and moves the market with its own buying pressure; the listing's record ends here.
+            listing.ClearListingPressure();
 
             TraderInventory seller = null;
             foreach (var inventory in _inventories)
@@ -476,7 +478,8 @@ namespace AntiqueTradingSimulator.Market
         /// The owner puts an antique they keep holding on the market at their own price.
         /// It stays in their inventory (and counts toward their collection) until someone
         /// buys it — then the owner receives the price minus ListingFee. Adds the same
-        /// supply pressure as any other item offered for sale.
+        /// supply pressure as any other item offered for sale, and remembers on the antique what that
+        /// pressure actually changed, so CancelListing can take back exactly that.
         /// </summary>
         public bool ListForSale(Antique antique, float askingPrice, int currentWeek)
         {
@@ -490,7 +493,16 @@ namespace AntiqueTradingSimulator.Market
 
             antique.AskingPrice = Core.Money.RoundToShilling(askingPrice); // NPC prices are markups, so not round
             antique.ShippingZone = ShippingZone.Domestic; // ships from the owner's warehouse
+
+            var typeState = GetTypeState(antique.DefinitionId);
+            float supplyBefore = typeState != null ? typeState.Supply : 0f;
+            float demandBefore = typeState != null ? typeState.Demand : 0f;
             ApplySellPressure(antique.DefinitionId);
+            if (typeState != null)
+                antique.SetListingPressure(typeState.Supply - supplyBefore, typeState.Demand - demandBefore);
+            else
+                antique.ClearListingPressure();
+
             AddListing(antique, currentWeek);
             // The extra supply lowers this type's value everywhere, the listed item included.
             RecalculatePricesForDefinition(antique.DefinitionId);
@@ -507,7 +519,14 @@ namespace AntiqueTradingSimulator.Market
             return true;
         }
 
-        /// <summary>Withdraws an owner-set listing. Free of charge; reverses its supply pressure.</summary>
+        /// <summary>
+        /// Withdraws an owner-set listing. Free of charge. Takes back only what is left of the listing's
+        /// own pressure: what ListForSale actually changed (after the zero floors), faded by the weeks of
+        /// mean reversion since. A full reverse impulse would let listing and withdrawing move prices with
+        /// no trade: at a floor the two steps don't cancel, and after a few weeks on offer the reversion
+        /// has already absorbed most of the extra supply, so taking a whole piece away pushes the price
+        /// above where it would be had the piece never been listed.
+        /// </summary>
         public bool CancelListing(Antique antique)
         {
             if (antique == null || !antique.IsListedForSale) return false;
@@ -515,7 +534,8 @@ namespace AntiqueTradingSimulator.Market
             _listings.Remove(antique);
             antique.AskingPrice = 0f;
             antique.MarketListedOnWeek = -1;
-            ApplyBuyPressure(antique.DefinitionId);
+            ReverseListingPressure(antique);
+            antique.ClearListingPressure();
             OnListingRemoved?.Invoke(antique);
             RecalculatePricesForDefinition(antique.DefinitionId);
             return true;
@@ -568,6 +588,32 @@ namespace AntiqueTradingSimulator.Market
 
             if (report)
                 ReportPressure(definitionId, typeState.Demand - demandBefore, typeState.Supply - supplyBefore);
+        }
+
+        /// <summary>
+        /// Undoes what is left of an owner listing's pressure (see CancelListing). Listings put up before
+        /// the pressure was recorded (older saves) fall back to the full buying impulse, as before.
+        /// </summary>
+        private void ReverseListingPressure(Antique antique)
+        {
+            if (!antique.HasListingPressure)
+            {
+                ApplyBuyPressure(antique.DefinitionId);
+                return;
+            }
+
+            var typeState = GetTypeState(antique.DefinitionId);
+            if (typeState == null) return;
+
+            float supplyBefore = typeState.Supply;
+            float demandBefore = typeState.Demand;
+
+            // Supply still can't go below zero; that only happens once the type is bought out and its
+            // multiplier already sits at the top clamp.
+            typeState.Supply = Mathf.Max(0f, typeState.Supply - antique.ListingSupplyPressure);
+            typeState.Demand = Mathf.Max(0f, typeState.Demand - antique.ListingDemandPressure);
+
+            ReportPressure(antique.DefinitionId, typeState.Demand - demandBefore, typeState.Supply - supplyBefore);
         }
 
         private void ApplyBuyPressure(string definitionId)
@@ -699,6 +745,11 @@ namespace AntiqueTradingSimulator.Market
                 typeState.ApplyMeanReversion(supplyRate, demandRate);
                 typeState.UpdateLongTermDemand(LongTermDemandRate, LongTermDemandDecay, LongTermDemandCap);
             }
+
+            // Owner listings fade at the same rates, so a withdrawal later takes back only what is left.
+            foreach (var listing in _listings)
+                if (listing.IsListedForSale)
+                    listing.FadeListingPressure(supplyRate, demandRate);
 
             RecalculateAllPrices();
         }
