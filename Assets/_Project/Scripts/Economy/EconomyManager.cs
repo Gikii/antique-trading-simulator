@@ -47,6 +47,9 @@ namespace AntiqueTradingSimulator.Economy
                  "trace (through the long-term memory), but the market also gets noisier.")]
         [Min(0f)]
         [SerializeField] private float tradeDemandImpulse = 0.1f;
+        [Tooltip("How much one trade moves its type's supply: + when a piece is put on offer, - when it is bought or withdrawn. .")]
+        [Min(0f)]
+        [SerializeField] private float tradeSupplyImpulse = 1f;
         [Tooltip("Old behaviour: an anonymous offer that expires unsold gives back the demand it took when it " +
                  "appeared, so buying it and letting it expire end the same. Off: expiring only removes its " +
                  "supply, and unsold offers count as weak interest.")]
@@ -203,6 +206,7 @@ namespace AntiqueTradingSimulator.Economy
             Market = new Market.Market(_inventories);
             Market.SetLongTermDemand(longTermDemandRate, longTermDemandDecay, longTermDemandCap);
             Market.SetTradeDemandImpulse(tradeDemandImpulse);
+            Market.SetTradeSupplyImpulse(tradeSupplyImpulse);
             Market.ExpiredListingsRestoreDemand = expiredListingsRestoreDemand;
             // The market history stamps entries with the game week; read lazily (time may start later).
             Market.Feed.WeekProvider = () => _timeManager != null ? _timeManager.CurrentWeek : 1;
@@ -236,6 +240,7 @@ namespace AntiqueTradingSimulator.Economy
             // Re-read every week so values tuned in the inspector during play take effect.
             Market.SetLongTermDemand(longTermDemandRate, longTermDemandDecay, longTermDemandCap);
             Market.SetTradeDemandImpulse(tradeDemandImpulse);
+            Market.SetTradeSupplyImpulse(tradeSupplyImpulse);
             Market.ExpiredListingsRestoreDemand = expiredListingsRestoreDemand;
             Market.ApplyMeanReversion(supplyReversionRate, demandReversionRate);
             Market.RecordWeeklyPrices(newWeek);

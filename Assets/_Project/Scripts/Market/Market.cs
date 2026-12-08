@@ -531,6 +531,11 @@ namespace AntiqueTradingSimulator.Market
 
         public void SetTradeDemandImpulse(float impulse) => TradeDemandImpulse = Mathf.Max(0f, impulse);
 
+        public float TradeSupplyImpulse { get; private set; } = 1f;
+
+        public void SetTradeSupplyImpulse(float impulse) => TradeSupplyImpulse = Mathf.Max(0f, impulse);
+
+
         /// <summary>
         /// Old behaviour switch: when true an expired offer gives back the demand it took away, like a
         /// purchase (see RemoveExpiredListings). Set by EconomyManager; false by default.
@@ -544,7 +549,7 @@ namespace AntiqueTradingSimulator.Market
             if (typeState == null) return;
 
             float supplyBefore = typeState.Supply;
-            typeState.Supply = Mathf.Max(0f, typeState.Supply - 1f);
+            typeState.Supply = Mathf.Max(0f, typeState.Supply - TradeSupplyImpulse);
             ReportPressure(definitionId, 0f, typeState.Supply - supplyBefore);
         }
 
@@ -558,7 +563,7 @@ namespace AntiqueTradingSimulator.Market
             float supplyBefore = typeState.Supply;
             float demandBefore = typeState.Demand;
 
-            typeState.Supply += 1f;
+            typeState.Supply += TradeSupplyImpulse;
             typeState.Demand = Mathf.Max(0f, typeState.Demand - TradeDemandImpulse);
 
             if (report)
@@ -573,7 +578,7 @@ namespace AntiqueTradingSimulator.Market
             float supplyBefore = typeState.Supply;
             float demandBefore = typeState.Demand;
 
-            typeState.Supply = Mathf.Max(0f, typeState.Supply - 1f);
+            typeState.Supply = Mathf.Max(0f, typeState.Supply - TradeSupplyImpulse);
             typeState.Demand += TradeDemandImpulse;
 
             ReportPressure(definitionId, typeState.Demand - demandBefore, typeState.Supply - supplyBefore);
