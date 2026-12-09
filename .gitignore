@@ -60,3 +60,4 @@ Assets/TextMesh Pro/Resources/Fonts & Materials
 /[Bb]uilds/
 /AutoplayResults/
 __pycache__/
+"*.tmp" 
