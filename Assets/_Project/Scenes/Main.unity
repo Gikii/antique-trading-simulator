@@ -43709,6 +43709,7 @@ MonoBehaviour:
   longTermDemandDecay: 0.005
   longTermDemandCap: 0.3
   tradeDemandImpulse: 0.1
+  tradeSupplyImpulse: 1
   expiredListingsRestoreDemand: 0
   initialListingCount: 16
   newListingsPerWeek: 6
@@ -214226,8 +214227,10 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "Information, rumours and announcements from around the world.\nNot all
-    information is public \u2014 your network gives you access to selected news."
+  m_text: 'Information, rumours and announcements from around the world.
+
+    Not
+    all information is public, your network gives you access to selected news.'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: ffdcf0967cf3d2b4ea7682389fa42222, type: 2}
   m_sharedMaterial: {fileID: -8220453057294329371, guid: ffdcf0967cf3d2b4ea7682389fa42222, type: 2}
